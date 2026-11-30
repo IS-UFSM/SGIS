@@ -7,6 +7,16 @@ Cada tarefa cabe num PR e vira uma issue no GitHub. O título da issue é o tít
 
 **Tamanho:** P (algumas horas) · M (1 a 2 dias).
 
+**Situação: concluída em 2026-11-13.**
+
+| Tarefa | Issue | Entrada na `main` |
+|---|---|---|
+| T1 · Testes automáticos | #24 | PR #47 (`34aa4ac`) |
+| T2 · Toda rota protegida | #25 | PR #48 (`0c81c45`) |
+| T3 · Admin só com contas | #26 | PR #50 (`a55f280`) |
+| T4 · Login sem redirecionamento para fora | #27 | PR #49 (`c7664a3`) |
+| T5 · Páginas de erro | #28 | PR #51 (`b23153c`) |
+
 ---
 
 ## Ordem e dependências

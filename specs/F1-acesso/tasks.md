@@ -7,6 +7,17 @@ Cada tarefa cabe num PR e vira uma issue no GitHub. O título da issue é o tít
 
 **Tamanho:** P (algumas horas) · M (1 a 2 dias).
 
+**Situação: concluída em 2026-11-23.**
+
+| Tarefa | Issue | Entrada na `main` |
+|---|---|---|
+| T1 · Model de usuário e senha | #29 | PR #52 (`11659c4`) |
+| T2 · Login e página inicial por papel | #30 | PR #57 (`86e6ba4`) |
+| T3 · Troca de senha obrigatória | #31 | PR #58 (`e33b006`) |
+| T4 · Criar empreendedor com empreendimento | #32 | PR #53 (`25c842d`) |
+| T5 · Gestão de contas pela IS | #33 | PR #54 (`5ddf0b6`) |
+| T6 · Contas pelo `/admin/` | #34 | PR #61 (`a394a9a`) |
+
 ---
 
 ## Ordem e dependências
