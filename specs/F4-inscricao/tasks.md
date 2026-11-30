@@ -18,7 +18,7 @@ Cada tarefa cabe num PR e vira uma issue no GitHub. O título da issue é o tít
 | T5 · Tela de etapa | #44 | PR #59 (`299040d`) |
 | T6 · O que o empreendedor vê | #45 | PR #73 (`827e254`) |
 | T7 · Inscrição em lote (S) | #46 | PR #60 (`e9d18ee`) |
-| T8 · Desistência do empreendedor | — | — |
+| T8 · Desistência do empreendedor | #77 | — |
 
 ---
 

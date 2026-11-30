@@ -14,8 +14,8 @@
 | T5 · Listas por papel | — | PR #19 (`b56b708`) |
 | T6 · Confirmação da IS | — | PR #20 (`6edb7d6`) |
 | T7 · Reordenar | — | PR #21 (`1dea3a8`) |
-| T8 · Texto formatado nas descrições | — | — |
-| T9 · Atividade sem tipo e endereço | — | — |
+| T8 · Texto formatado nas descrições | #75 | — |
+| T9 · Atividade sem tipo e endereço | #76 | — |
 
 Cada tarefa cabe num PR e vira uma issue no GitHub. O título da issue é o título da tarefa; o corpo é o bloco da tarefa. Toda tarefa termina com `python manage.py test` e `python manage.py makemigrations --check --dry-run` sem erros.
 

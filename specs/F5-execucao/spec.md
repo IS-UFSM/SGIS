@@ -1,6 +1,6 @@
 # F5 · Execução e validação — spec
 
-**Estado:** aprovado · **Data:** 2026-11-30
+**Estado:** aprovado · **Data:** 2026-11-30 (com as decisões 7.8 a 7.11, tomadas ao revisar o plano)
 **Spec mãe:** [`SGIS_SPEC_MVP_v0.4.md`](../SGIS_SPEC_MVP_v0.4.md), seção 5 (F5), seções 6, 7 e 9 (J-5, J-9) · **Constituição:** [`00-constituicao.md`](../00-constituicao.md) · **Depende de:** [`F3-trilhas`](../F3-trilhas/spec.md) (atividades e "visível desde a inscrição") e [`F4-inscricao`](../F4-inscricao/spec.md) (inscrições, pausa e etapas)
 
 ---
@@ -44,7 +44,7 @@ Fazer as trilhas andarem: cada empreendimento inscrito tem uma **execução** pa
 3. **Liberada ou oculta:** a execução nasce **liberada** se a atividade é visível desde a inscrição; senão, nasce **oculta** e só é liberada pelo dono (3.6).
 4. Toda execução nasce **Pendente**.
 5. Execuções nunca são apagadas (RN-11). Quando a inscrição termina (concluída ou cancelada), as execuções ficam como estão, congeladas, no histórico (3.3.3).
-6. **Atividade arquivada** (F3): as execuções dela ficam no histórico, mas saem do progresso (3.5), de "Minhas atividades" e da fila de validação (decisão 7.4).
+6. **Atividade arquivada** (F3): as execuções dela ficam no histórico, mas saem do progresso (3.5), de "Minhas atividades" e da fila de validação (decisão 7.4). Nenhuma ação muda essas execuções: marcar, desfazer, validar, devolver, reabrir e liberar são recusados, também por endereço direto (decisão 7.8).
 
 ### 3.2 Status
 
@@ -165,9 +165,13 @@ Fazer as trilhas andarem: cada empreendimento inscrito tem uma **execução** pa
 
 **Listas**
 - **A-25 (EXE-10):** *Dado* a conta de A com execuções em duas trilhas, *quando* abre "Minhas atividades" e filtra por Atrasadas, *então* vê só as liberadas e atrasadas de A, ordenadas por prazo, e nenhuma de B.
+- **A-27 (3.1.6):** *Dado* uma execução de atividade arquivada, *quando* a conta do empreendimento tenta marcá-la ou o dono tenta validar, devolver, reabrir ou liberar, inclusive por endereço direto, *então* o sistema recusa e nada muda.
 - **A-26 (EXE-11):** *Dado* o professor X, dono de uma trilha com duas execuções aguardando validação, *quando* abre a fila, *então* vê as duas, da mais antiga para a mais nova, e nenhuma das trilhas de outro professor. *Dado* a IS, *então* a fila dela tem só as trilhas de etapa e as personalizadas da IS.
 
 ## 5. Fora de escopo
+
+- **Conclusão automática da inscrição** quando o progresso chega a 100% (F4, decisão 7.2): a IS continua concluindo à mão as personalizadas, e as de etapa concluem ao avançar (decisão 7.9).
+- **Início do empreendedor** com as próximas atividades e as devoluções (seção 10 da spec mãe): fica para uma revisão de spec. Até lá, "Minhas atividades" cumpre esse papel (decisão 7.10).
 
 - Upload de evidências ou arquivos na marcação (pendência 3 da spec mãe: o MVP sai sem upload).
 - Notificações por e-mail.
@@ -193,3 +197,7 @@ Fazer as trilhas andarem: cada empreendimento inscrito tem uma **execução** pa
 | 7.5 | Como o progresso aparece sem atividade obrigatória? | **Decidido** (2026-11-30): "Sem atividades obrigatórias" |
 | 7.6 | A marcação pede algum texto do empreendedor? | **Decidido** (2026-11-30): não no MVP. Só a confirmação |
 | 7.7 | Reabrir (S) e desfazer (S) entram nesta feature? | **Decidido** (2026-11-30): sim, como as últimas tarefas |
+| 7.8 | As execuções de atividade arquivada ainda mudam de status por endereço direto? (plano, 12.1) | **Decidido** (2026-11-30): não. Todas as ações são recusadas (3.1.6, A-27) |
+| 7.9 | A inscrição é concluída automaticamente com 100% de progresso? (plano, 12.2) | **Decidido** (2026-11-30): não nesta feature (seção 5) |
+| 7.10 | O Início do empreendedor, com próximas atividades e devoluções, é desta feature? (plano, 12.3) | **Decidido** (2026-11-30): não; fica para uma revisão de spec (seção 5) |
+| 7.11 | Na implantação, as inscrições antigas podem aparecer com prazos já vencidos? (plano, 12.4) | **Decidido** (2026-11-30): sim, o atraso é real. A IS é avisada antes do deploy |

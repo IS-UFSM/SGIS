@@ -46,7 +46,7 @@ Atualizado em 2026-11-30. Todas as tarefas abertas como issue até agora foram c
 | F2 · Empreendimentos | ✅ aprovada (v0.5) | ✅ aprovados (v0.5) | ✅ concluída (T1–T8) |
 | F3 · Trilhas | ✅ aprovada (v0.5) | ✅ aprovados (v0.5) | 🟡 T1–T7 concluídas; faltam T8 e T9 (v0.5) |
 | F4 · Inscrição e etapas | ✅ aprovada (v0.5) | ✅ aprovados (v0.5) | 🟡 T1–T7 concluídas; falta T8 (v0.5) |
-| F5 · Execução e validação | ✅ aprovada | — | ❌ |
+| F5 · Execução e validação | ✅ aprovada | ✅ aprovados | ❌ T1–T9 a fazer (T1 depende da F3 T9) |
 | F6 · Visão do professor | ✅ aprovada | — | ❌ |
 | F7 · Prontuário | ✅ aprovada | — | ❌ |
 | F8 · Níveis por eixo | 📝 rascunho, em espera | — | ❌ |
@@ -57,7 +57,8 @@ Atualizado em 2026-11-30. Todas as tarefas abertas como issue até agora foram c
 **Próximos passos:**
 - **F3 T8 e T9:** descrições em texto formatado (TXT-01); atividade sem tipo e sem endereço, com a opção "visível desde a inscrição" (TRL-04).
 - **F4 T8:** desistência do empreendedor em trilha personalizada (INS-12, RN-18), com o registro de quem cancelou.
-- **Planos e tarefas** da F5 (a primeira, porque a F6 e a F9 dependem dela), F6, F7, F9, F10 e F11.
+- **F5 T1 a T9:** execução e validação, depois da F3 T9.
+- **Planos e tarefas** da F6, F7, F9, F10 e F11.
 - **F8:** a spec espera as respostas da IS sobre o significado dos níveis.
 
 Cada tarefa, com a issue e o PR, está na tabela do início do `tasks.md` de cada feature. O [`levantamento-codigo-v0.4.md`](specs/levantamento-codigo-v0.4.md) mostra a situação em 2026-10-28 e serve só como histórico.

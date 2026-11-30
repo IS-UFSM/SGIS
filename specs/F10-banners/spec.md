@@ -54,7 +54,7 @@ Dar à IS um jeito de comunicar avisos, eventos e oportunidades a quem usa o sis
 1. Depois do login, o **Início** de cada papel (empreendedor, professor e IS) mostra um **carrossel horizontal** com os banners **ativos** destinados a esse papel, **na ordem** definida.
 2. Sem nenhum banner para o papel, o carrossel não aparece, e o Início mostra o resto do seu conteúdo.
 3. Com um único banner, ele aparece sem os controles de troca.
-4. O Início passa a existir também para o professor e o empreendedor, que hoje vão direto para as trilhas (F1). O conteúdo do Início além dos banners é definido pelas features de cada papel. Por exemplo, as próximas atividades e devoluções do empreendedor são da F5. (decisão 7.2)
+4. O Início passa a existir também para o professor e o empreendedor, que hoje vão direto para as trilhas (F1). O conteúdo do Início além dos banners é definido pelas features de cada papel. As próximas atividades e devoluções do empreendedor ficaram fora da F5 (decisão 7.10 da F5) e dependem de uma revisão de spec. (decisão 7.2)
 
 ### 3.6 Acessibilidade do carrossel (BAN-05)
 1. O carrossel tem botões de **anterior**, **próximo** e **pausa**, com nome acessível.
