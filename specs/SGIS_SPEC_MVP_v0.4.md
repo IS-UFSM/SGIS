@@ -1,6 +1,6 @@
 # SGIS — Especificação do MVP
 
-**Versão:** 0.5.4 (revisão após a segunda reunião com a IS; ver seção 14)
+**Versão:** 0.5.5 (revisão após a segunda reunião com a IS; ver seção 14)
 
 **Substitui:** `_arquivo/SGIS_SPEC_MVP.md` (v0.3) e, para o MVP, o `_arquivo/MODELAGEM_BANCO.md`. A `_arquivo/SGIS_SPEC_COMPLETA.md` continua como registro da visão inicial, mas vários módulos dela foram descartados (ver seção 12).
 
@@ -133,7 +133,7 @@ Cada usuário tem um único papel.
 | ID | Requisito | Prior. |
 |---|---|---|
 | EXE-01 | Ao criar uma inscrição, o sistema cria uma **execução** para cada atividade ativa da trilha. Ao acrescentar uma atividade a uma trilha publicada, cria execuções para as inscrições ativas e pausadas. A execução nasce **liberada** se a atividade é visível desde a inscrição; senão, nasce **oculta** (EXE-12). | M |
-| EXE-02 | **Prazo da execução:** o prazo fixo da atividade, ou os dias após a data em que a atividade ficou **disponível** para a inscrição: a data mais recente entre a inscrição e a criação da atividade, ou, se ela nasceu oculta, a data da **liberação**. Execução oculta não tem prazo. O prazo é adiado pelo tempo em que a inscrição ficou pausada (INS-08). | M |
+| EXE-02 | **Prazo da execução:** o prazo fixo da atividade, ou os dias após a data em que a atividade ficou **disponível** para a inscrição: a data mais recente entre a inscrição e a criação da atividade, ou, se ela nasceu oculta, a data da **liberação**. Execução oculta não tem prazo. O prazo em dias é adiado pelo tempo em que a inscrição ficou pausada (INS-08); o prazo fixo não. | M |
 | EXE-03 | Status da execução: **Pendente, Aguardando validação, Devolvida, Concluída**. **Atrasada** é calculada (não concluída e prazo vencido), nunca gravada. | M |
 | EXE-04 | O empreendedor **marca como concluída**, com confirmação. Se a atividade exige validação, vai para *Aguardando validação*; senão, para *Concluída*. | M |
 | EXE-05 | O empreendedor desfaz a marcação enquanto ela aguarda validação. | S |
@@ -365,7 +365,8 @@ Cada jornada é um teste de ponta a ponta.
 | RNF-06 | **Desempenho:** telas principais em até 3 s; listas paginadas. | M |
 | RNF-07 | **Idioma:** pt-BR. | M |
 | RNF-08 | **Hospedagem:** serviços gratuitos (Render: web e Postgres free) enquanto o projeto não tiver piloto com dados reais. | M |
-| TXT-01 | **Texto formatado:** todo campo de texto longo editado na interface (descrições de trilha, atividade e empreendimento, notas do prontuário, comentários de devolução, motivos e texto dos banners) usa uma única caixa com **mini editor**: negrito, itálico, lista, link e parágrafo. Só essas marcações são aceitas (RN-19). Links abrem em nova aba. | M |
+| RNF-09 | **Interface consistente:** todas as telas seguem os mesmos padrões de página, navegação, mensagens, confirmações e listas vazias, e a identidade visual da IS. Detalhado na spec da F11. | M |
+| TXT-01 | **Texto formatado:** todo campo de texto longo editado na interface (descrições de trilha, atividade e empreendimento, notas do prontuário, comentários de devolução e motivos) usa uma única caixa com **mini editor**: negrito, itálico, lista, link e parágrafo. Só essas marcações são aceitas (RN-19). Links abrem em nova aba. | M |
 
 **Antes de um piloto com dados reais** (fora do MVP acadêmico): banco com backup e restauração testada (o Postgres gratuito do Render expira em 30 dias e não tem backup), termo de privacidade e avaliação de LGPD da hospedagem, e o bloqueio de tentativas de login (ACE-14).
 
@@ -409,8 +410,8 @@ Cada jornada é um teste de ponta a ponta.
 | 9 | Arquivamento na trilha: o que o empreendedor e o dono esperam ver (rótulos "feito/realizado" e "remover")? | **A revisar.** Proposta: para o dono, o botão se chama "Remover atividade", mas por baixo continua sendo arquivamento (RN-10) |
 | 10 | O empreendedor pode desistir de uma inscrição pausada? | **Adiada** (2026-11-24): a resolver depois, junto com as demais questões da pausa. Proposta: sim, como na ativa |
 | 11 | Liberar uma atividade oculta para todos os inscritos de uma vez | Fora por ora; a liberação é por empreendimento. Pode voltar como atalho (S) |
-| 12 | Os prazos correm com a inscrição pausada? | **Decidido** (2026-11-24): não. Ao reativar, os prazos são adiados pelo tempo da pausa (INS-08). Se o **prazo fixo** também é adiado fica **adiado** para depois; proposta: sim |
-| 13 | O dono pode liberar uma atividade (EXE-12) com a inscrição pausada? | **Adiada** (2026-11-24): a resolver depois, junto com as demais questões da pausa. Proposta: não |
+| 12 | Os prazos correm com a inscrição pausada? | **Decidido** (2026-11-24): não. Ao reativar, os prazos são adiados pelo tempo da pausa (INS-08). O **prazo fixo** não é adiado (decidido em 2026-11-30, spec F5, 7.2) |
+| 13 | O dono pode liberar uma atividade (EXE-12) com a inscrição pausada? | **Decidido** (2026-11-30, spec F5, 7.1): não. O dono libera só depois que a IS reativar a inscrição |
 | 14 | Um contato pode ser removido? | **Decidido** (2026-11-24): sim, pela IS, com confirmação. O contato é apagado de vez, porque não é registro de negócio |
 
 ---
@@ -461,3 +462,4 @@ Cada jornada é um teste de ponta a ponta.
 | 0.5.2 | 2026-11-24 | Contatos: só a IS edita; nome, e-mail e telefone obrigatórios; contato sem vínculo com usuário e não necessariamente uma pessoa (EMP-07). Questões da pausa adiadas (pendências 10, 12 e 13). |
 | 0.5.3 | 2026-11-24 | A IS pode remover contatos, que são apagados de vez (EMP-07; pendência 14). |
 | 0.5.4 | 2026-11-30 | Decisão da spec F11 (7.7): RNF-05 passa a ter como referência o WCAG 2.2 nível AA e os atalhos do eMAG. |
+| 0.5.5 | 2026-11-30 | Decisão da spec F5 (7.2): a pausa não adia o prazo fixo, só o prazo em dias (EXE-02; pendência 12). Decisão da spec F10 (7.1): banners sem legenda; TXT-01 deixa de citá-los. Decisão da spec F11 (7.8): RNF-09, interface consistente. Decisão da spec F5 (7.1): não se libera atividade com a inscrição pausada (pendência 13). |

@@ -83,7 +83,7 @@ A IS decide em quais trilhas cada empreendimento entra e conduz o empreendimento
 1. O empreendedor **vê** a trilha, mas **não marca** atividades (a marcação é da F5).
 2. Os prazos das atividades **não correm** durante a pausa: enquanto a inscrição está pausada, nenhuma atividade dela fica atrasada.
 3. Ao **reativar**, o prazo de cada execução ainda não concluída é **adiado** pelo número de dias em que a inscrição ficou pausada. Com várias pausas, os adiamentos se somam.
-4. Se o adiamento vale também para o **prazo fixo** fica para depois (7.14).
+4. O **prazo fixo** não é adiado (7.14).
 5. As execuções e seus prazos são da **F5**; esta feature define a regra, e a F5 a aplica.
 
 ### 3.7 O que o empreendedor vê
@@ -182,4 +182,4 @@ A IS decide em quais trilhas cada empreendimento entra e conduz o empreendimento
 | 7.11 | A desistência pede motivo? | Não (v0.5). |
 | 7.12 | Pode desistir de inscrição pausada? | **Adiada** (2026-11-24), com as demais questões da pausa (pendência 10 da spec mãe). Proposta: sim, como na ativa. Enquanto isso, só a inscrição ativa admite desistência. |
 | 7.13 | Os prazos devem continuar correndo com a inscrição pausada (3.6.2)? | **Não** (decisão de 2026-11-24, que substitui a anterior). Ao reativar, os prazos são adiados pelo tempo da pausa (3.6). |
-| 7.14 | O prazo fixo também é adiado pela pausa? | **Adiada** (2026-11-24), com as demais questões da pausa (pendência 12 da spec mãe). Proposta: sim. |
+| 7.14 | O prazo fixo também é adiado pela pausa? | **Decidido** (2026-11-30, spec F5, 7.2): não. Só o prazo em dias é adiado. |

@@ -1,6 +1,6 @@
 # F11 · Interface — spec
 
-**Estado:** rascunho · **Data:** 2026-11-25
+**Estado:** aprovado · **Data:** 2026-11-30
 **Spec mãe:** [`SGIS_SPEC_MVP_v0.4.md`](../SGIS_SPEC_MVP_v0.4.md), seções 2, 10 e 11 · **Constituição:** [`00-constituicao.md`](../00-constituicao.md) · **Diagnóstico:** [`diagnostico-interface.md`](../diagnostico-interface.md) · **Identidade visual:** [Manual da Identidade Visual da Incubadora Social da UFSM](https://www.ufsm.br/pro-reitorias/pre/incubadora-social/identidade-visual) (2018) · **Depende de:** nada; vale para as telas que já existem (F0 a F4) e para as que vierem depois
 
 ---
@@ -27,7 +27,7 @@ Esta feature **não cria funcionalidade nem muda regra de negócio**. Ela cumpre
 
 ## 3. Regras
 
-### 3.1 Consistência entre telas [ASSUMIDO]
+### 3.1 Consistência entre telas (RNF-09)
 1. Toda tela autenticada tem a **mesma estrutura**: cabeçalho, área de conteúdo e, quando houver, mensagens do sistema, sempre no mesmo lugar.
 2. A área de conteúdo tem **uma largura para listas e painéis** e **outra para formulários**. Nenhuma tela escolhe uma largura própria.
 3. Elementos do mesmo tipo têm a mesma aparência em todas as telas:
@@ -37,14 +37,14 @@ Esta feature **não cria funcionalidade nem muda regra de negócio**. Ela cumpre
    - **cartão**, **tabela** e **lista vazia**.
 4. A mesma informação tem a mesma cor e o mesmo texto em qualquer tela. Por exemplo, "Ativa" é sempre o mesmo selo, na lista de inscrições, no perfil e em "Minhas trilhas".
 
-### 3.2 Navegação [ASSUMIDO]
+### 3.2 Navegação (RNF-09)
 1. O cabeçalho mostra, para cada papel, só os **destinos** desse papel: as áreas da seção 10 que já existem. Ações como "Nova trilha" ficam dentro da tela correspondente, não no menu.
 2. O item do menu da área atual aparece **marcado**, de forma visível e também para leitores de tela.
 3. Toda tela abaixo de uma área tem um caminho de volta para **a área de onde veio**, e não para o Início. Por exemplo, o detalhe de uma trilha volta para a lista de trilhas daquele papel.
 4. O nome de quem está logado e o acesso a "Minha conta" e "Sair" ficam sempre ao alcance, também no celular.
 5. **Sair** é uma ação enviada por formulário, e não um link: abrir uma página ou imagem não pode encerrar a sessão de ninguém (RNF-01, proteção CSRF).
 
-### 3.3 Mensagens e confirmações [ASSUMIDO]
+### 3.3 Mensagens e confirmações (RNF-09)
 1. Toda mensagem do sistema (sucesso, aviso ou erro de uma ação) aparece na **primeira tela exibida depois da ação**, qualquer que seja essa tela.
 2. Erros de formulário aparecem **junto ao campo**, e o campo com erro fica destacado. Quando o formulário tem erro, a tela também avisa no topo que há campos a corrigir.
 3. Toda ação irreversível ou que a spec manda confirmar usa **um único padrão de confirmação**. O padrão diz **o que vai acontecer** e **o que não poderá ser desfeito**, e nomeia o botão com a ação ("Arquivar trilha"), não com "OK".
@@ -53,9 +53,9 @@ Esta feature **não cria funcionalidade nem muda regra de negócio**. Ela cumpre
 4. Uma ação perigosa nunca fica colada à ação comum de forma que um toque no celular acerte a errada.
 
 ### 3.4 Celular (RNF-04)
-1. Em uma tela de **360 px** de largura, **nenhuma página** rola na horizontal, para nenhum papel. O cabeçalho recolhe o menu num botão. [ASSUMIDO: a spec mãe exige só as telas do empreendedor, mas o cabeçalho é o mesmo para todos]
+1. Em uma tela de **360 px** de largura, **nenhuma página** rola na horizontal, para nenhum papel. O cabeçalho recolhe o menu num botão. (decisão 7.6)
 2. As telas do **empreendedor** (seção 10: Minhas trilhas, Detalhe da trilha, Meu empreendimento, Minha conta) ficam **inteiramente utilizáveis** em 360 px: todo o conteúdo e todas as ações aparecem sem zoom e sem rolagem horizontal.
-3. Nas telas da IS e do professor, uma tabela larga pode rolar na horizontal **dentro do próprio quadro**, desde que a página não role. [ASSUMIDO]
+3. Nas telas da IS e do professor, uma tabela larga pode rolar na horizontal **dentro do próprio quadro**, desde que a página não role (decisão 7.6).
 4. Botões e links de ação têm área de toque de pelo menos **24 × 24 px**, com espaço entre ações vizinhas. É o mínimo do WCAG 2.2 AA (decisão 7.7).
 
 ### 3.5 Acessibilidade (RNF-05)
@@ -70,7 +70,7 @@ Esta feature **não cria funcionalidade nem muda regra de negócio**. Ela cumpre
 7. **Atalhos do eMAG**, os mesmos do portal da UFSM: **Alt + 1** leva ao início do conteúdo principal e **Alt + 2** ao menu principal. Toda página tem também um link "Ir para o conteúdo", que aparece ao receber o foco.
 
 ### 3.6 Listas paginadas (RNF-06)
-1. Toda lista que cresce com o uso (contas, empreendimentos, trilhas, inscrições) é **paginada**, com **20 itens por página**. [Confirmar o número]
+1. Toda lista que cresce com o uso (contas, empreendimentos, trilhas, inscrições) é **paginada**, com **20 itens por página** (decisão 7.2).
 2. A paginação mantém os filtros escolhidos ao trocar de página.
 3. A tela mostra o total de itens encontrados e em que página se está.
 
@@ -78,7 +78,7 @@ Esta feature **não cria funcionalidade nem muda regra de negócio**. Ela cumpre
 1. Nenhum texto da interface aparece em outro idioma, inclusive os textos que vêm prontos do framework. Por exemplo, a opção vazia das listas de seleção hoje mostra "- Select an option -".
 2. Os rótulos usam o vocabulário da seção 2 da spec mãe. Os casos encontrados no diagnóstico estão em **7. Dúvidas abertas**.
 
-### 3.8 Listas vazias [ASSUMIDO]
+### 3.8 Listas vazias (RNF-09)
 1. Uma lista sem itens diz **por que está vazia**: sem cadastros ou sem resultados para o filtro.
 2. Quando o papel puder resolver, a lista vazia diz **o que fazer** em seguida. Por exemplo: "Nenhuma trilha ainda. Crie a primeira."
 
@@ -102,7 +102,7 @@ Esta feature **não cria funcionalidade nem muda regra de negócio**. Ela cumpre
    | Rosa `#FF26FF` | 3,0 : 1 | Texto grande, ícones e bordas |
    | Azul claro, verde claro, amarelo-verde, amarelo | 1,1 a 1,7 : 1 | Só decoração e fundos claros, **nunca** texto, borda de campo ou indicador de foco |
 
-5. **Tipografia:** a fonte institucional da IS e da UFSM é a **ZapfHumnst BT**, que aparece na marca. A fonte do texto da interface fica a decidir (dúvida 7.11).
+5. **Tipografia:** a fonte institucional da IS e da UFSM é a **ZapfHumnst BT**, que aparece na marca. No texto da interface, usa-se uma fonte livre e legível, de uma só família; a ZapfHumnst BT fica só na marca, que já vem na imagem oficial (decisão 7.11).
 
 ## 4. Critérios de aceite
 
@@ -146,7 +146,7 @@ Esta feature **não cria funcionalidade nem muda regra de negócio**. Ela cumpre
 - **Funcionalidade nova** de qualquer tipo: telas, campos, filtros ou ações que a spec mãe não prevê. Se a revisão de uma tela mostrar que falta algo, isso vira pendência na spec da feature dona.
 - **Início com banners** (F10). Esta feature só cuida de que o Início que existe hoje siga o layout comum.
 - **A marca do Hub de Inovação Social** (Hub IS UFSM), que tem manual próprio: o sistema usa só a marca da Incubadora Social.
-- **Recursos de acessibilidade além do WCAG** que o portal da UFSM oferece, como a opção de alto contraste e o tradutor de Libras (VLibras). Ver dúvida 7.12.
+- **Recursos de acessibilidade além do WCAG** que o portal da UFSM oferece, como a opção de alto contraste e o tradutor de Libras (VLibras). Fora do MVP (decisão 7.12).
 - **Desempenho** ("telas em até 3 s", RNF-06): fica para quando houver dados reais.
 - **Modo escuro**, temas e preferências de exibição.
 - O comportamento do mini editor (TXT-01), já definido na F2. Ele só passa a seguir as cores e o foco do padrão comum.
@@ -167,19 +167,19 @@ Esta feature **não cria funcionalidade nem muda regra de negócio**. Ela cumpre
 
 ## 7. Dúvidas abertas
 
-| # | Pergunta | Proposta |
+| # | Pergunta | Proposta ou decisão |
 |---|---|---|
 | 7.1 | A IS tem identidade visual que o sistema deve seguir? | **Decidido** (2026-11-30): sim, o manual de 2018 da página de identidade visual da IS (3.9) |
-| 7.2 | Quantos itens por página nas listas (3.6.1)? | 20 |
-| 7.3 | O botão "+ Novo empreendedor", na lista de Empreendimentos, cria a conta e o empreendimento juntos (ACE-05). Qual é o rótulo, segundo o vocabulário? | "Novo empreendimento", porque é a lista de empreendimentos e o formulário cria os dois |
-| 7.4 | O cadastro de usuário chama o campo `papel` de "Perfil". Usar "Papel", como a seção 2? | Sim, "Papel". "Perfil" já é a tela do empreendimento |
-| 7.5 | O empreendedor deve ver o estado "Publicada" da trilha? É um estado de gestão; para ele, toda trilha em que está inscrito já está publicada | Não mostrar o estado da trilha para o empreendedor, só o da inscrição dele |
-| 7.6 | O critério de celular (3.4.1) vale para todos os papéis ou só para o empreendedor, como diz RNF-04? | Todos, quanto a não rolar na horizontal. "Inteiramente utilizável" só para o empreendedor |
+| 7.2 | Quantos itens por página nas listas (3.6.1)? | **Decidido** (2026-11-30): 20 |
+| 7.3 | O botão "+ Novo empreendedor", na lista de Empreendimentos, cria a conta e o empreendimento juntos (ACE-05). Qual é o rótulo, segundo o vocabulário? | **Decidido** (2026-11-30): "Novo empreendimento", porque é a lista de empreendimentos e o formulário cria os dois |
+| 7.4 | O cadastro de usuário chama o campo `papel` de "Perfil". Usar "Papel", como a seção 2? | **Decidido** (2026-11-30): Sim, "Papel". "Perfil" já é a tela do empreendimento |
+| 7.5 | O empreendedor deve ver o estado "Publicada" da trilha? É um estado de gestão; para ele, toda trilha em que está inscrito já está publicada | **Decidido** (2026-11-30): Não mostrar o estado da trilha para o empreendedor, só o da inscrição dele |
+| 7.6 | O critério de celular (3.4.1) vale para todos os papéis ou só para o empreendedor, como diz RNF-04? | **Decidido** (2026-11-30): Todos, quanto a não rolar na horizontal. "Inteiramente utilizável" só para o empreendedor |
 | 7.7 | Qual é a referência de acessibilidade de RNF-05 (3.5)? O portal da UFSM cita o **WCAG** e o **eMAG** (Portaria nº 3/2007). A **ABNT NBR 17225:2025** é a norma brasileira atual, feita a partir do WCAG 2.2 | **Decidido** (2026-11-30): **WCAG 2.2 nível AA**, que atende na prática a NBR 17225, mais os atalhos do eMAG que o portal da UFSM usa (3.5.7). A spec mãe cita essa referência em RNF-05 desde a v0.5.4 |
-| 7.8 | As regras marcadas [ASSUMIDO] em 3.1, 3.2, 3.3 e 3.8 vão para a spec mãe como um requisito novo (por exemplo, RNF-09 "Interface consistente")? | Sim, um RNF curto na spec mãe, detalhado aqui |
-| 7.9 | O número da feature. F0 é a outra feature transversal, e F1 a F10 são da spec mãe | F11, como está neste rascunho |
-| 7.10 | O Início da IS mostra hoje um aviso "em fase de implantação" com quatro atalhos. Até a F10, o que fica? | Os atalhos para as áreas da IS, sem o aviso |
-| 7.11 | Qual fonte usar no texto da interface? A ZapfHumnst BT é da Bitstream, só para baixar no site da UFSM, e não há licença clara para uso na web | Na marca, a ZapfHumnst BT, que já vem na imagem oficial. No texto, uma fonte livre e legível de uma só família |
-| 7.12 | O sistema oferece alto contraste e o VLibras, como o portal da UFSM? | Não no MVP. O contraste AA já é exigido, e o VLibras seria um script externo, que precisaria de justificativa no `plan.md` |
-| 7.13 | A marca da IS tem duas versões no manual (horizontal e outra). Qual vai no cabeçalho e qual no login? | Horizontal no cabeçalho; a outra no login |
-| 7.14 | Qual cor institucional é a cor principal das ações, como botões e links? | Azul escuro `#00008F` para ações e o roxo como destaque. As cores claras ficam em detalhes decorativos |
+| 7.8 | As regras marcadas [ASSUMIDO] em 3.1, 3.2, 3.3 e 3.8 vão para a spec mãe como um requisito novo (por exemplo, RNF-09 "Interface consistente")? | **Decidido** (2026-11-30): Sim, um RNF curto na spec mãe, detalhado aqui |
+| 7.9 | O número da feature. F0 é a outra feature transversal, e F1 a F10 são da spec mãe | **Decidido** (2026-11-30): F11, como está neste rascunho |
+| 7.10 | O Início da IS mostra hoje um aviso "em fase de implantação" com quatro atalhos. Até a F10, o que fica? | **Decidido** (2026-11-30): Os atalhos para as áreas da IS, sem o aviso |
+| 7.11 | Qual fonte usar no texto da interface? A ZapfHumnst BT é da Bitstream, só para baixar no site da UFSM, e não há licença clara para uso na web | **Decidido** (2026-11-30): Na marca, a ZapfHumnst BT, que já vem na imagem oficial. No texto, uma fonte livre e legível de uma só família |
+| 7.12 | O sistema oferece alto contraste e o VLibras, como o portal da UFSM? | **Decidido** (2026-11-30): Não no MVP. O contraste AA já é exigido, e o VLibras seria um script externo, que precisaria de justificativa no `plan.md` |
+| 7.13 | A marca da IS tem duas versões no manual (horizontal e outra). Qual vai no cabeçalho e qual no login? | **Decidido** (2026-11-30): Horizontal no cabeçalho; a outra no login |
+| 7.14 | Qual cor institucional é a cor principal das ações, como botões e links? | **Decidido** (2026-11-30): Azul escuro `#00008F` para ações e o roxo como destaque. As cores claras ficam em detalhes decorativos |

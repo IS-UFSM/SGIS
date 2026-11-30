@@ -44,19 +44,21 @@ Atualizado em 2026-11-30. Todas as tarefas abertas como issue até agora foram c
 | F0 · Fundação (nada sem login, admin, CI) | ✅ aprovada | ✅ aprovados | ✅ concluída (T1–T5) |
 | F1 · Acesso e contas | ✅ aprovada | ✅ aprovados | ✅ concluída (T1–T6) |
 | F2 · Empreendimentos | ✅ aprovada (v0.5) | ✅ aprovados (v0.5) | ✅ concluída (T1–T8) |
-| F3 · Trilhas | ✅ aprovada (v0.5) | 🟡 ainda da v0.4 | 🟡 T1–T7 concluídas; falta a revisão da v0.5 |
-| F4 · Inscrição e etapas | ✅ aprovada (v0.5) | 🟡 ainda da v0.4 | 🟡 T1–T7 concluídas; falta a revisão da v0.5 |
-| F5 · Execução e validação | — | — | ❌ |
-| F6 · Visão do professor | — | — | ❌ |
-| F7 · Prontuário | — | — | ❌ |
-| F8 · Níveis por eixo | — | — | ❌ |
-| F9 · Estatísticas da IS | — | — | ❌ |
-| F10 · Banners | — | — | ❌ |
-| F11 · Interface (identidade visual, celular, acessibilidade) | 📝 rascunho | — | ❌ |
+| F3 · Trilhas | ✅ aprovada (v0.5) | ✅ aprovados (v0.5) | 🟡 T1–T7 concluídas; faltam T8 e T9 (v0.5) |
+| F4 · Inscrição e etapas | ✅ aprovada (v0.5) | ✅ aprovados (v0.5) | 🟡 T1–T7 concluídas; falta T8 (v0.5) |
+| F5 · Execução e validação | ✅ aprovada | — | ❌ |
+| F6 · Visão do professor | ✅ aprovada | — | ❌ |
+| F7 · Prontuário | ✅ aprovada | — | ❌ |
+| F8 · Níveis por eixo | 📝 rascunho, em espera | — | ❌ |
+| F9 · Estatísticas da IS | ✅ aprovada | — | ❌ |
+| F10 · Banners | ✅ aprovada | — | ❌ |
+| F11 · Interface (identidade visual, celular, acessibilidade) | ✅ aprovada | — | ❌ |
 
-**O que falta da revisão v0.5** (a spec já foi revisada, mas o plano e as tarefas não):
-- **F3:** atividade sem tipo e sem endereço, com descrição em texto formatado e a opção "visível desde a inscrição" (TRL-04); descrição da trilha em texto formatado (TXT-01).
-- **F4:** desistência do empreendedor em trilha personalizada (INS-12, RN-18), com o registro de quem cancelou.
+**Próximos passos:**
+- **F3 T8 e T9:** descrições em texto formatado (TXT-01); atividade sem tipo e sem endereço, com a opção "visível desde a inscrição" (TRL-04).
+- **F4 T8:** desistência do empreendedor em trilha personalizada (INS-12, RN-18), com o registro de quem cancelou.
+- **Planos e tarefas** da F5 (a primeira, porque a F6 e a F9 dependem dela), F6, F7, F9, F10 e F11.
+- **F8:** a spec espera as respostas da IS sobre o significado dos níveis.
 
 Cada tarefa, com a issue e o PR, está na tabela do início do `tasks.md` de cada feature. O [`levantamento-codigo-v0.4.md`](specs/levantamento-codigo-v0.4.md) mostra a situação em 2026-10-28 e serve só como histórico.
 
@@ -184,7 +186,7 @@ Convenções:
 
 - [Constituição](specs/00-constituicao.md): como o sistema é construído
 - [Spec do MVP (spec mãe)](specs/SGIS_SPEC_MVP_v0.4.md): o que o sistema faz
-- Specs das features: [F0](specs/F0-fundacao/spec.md) · [F1](specs/F1-acesso/spec.md) · [F2](specs/F2-empreendimentos/spec.md) · [F3](specs/F3-trilhas/spec.md) · [F4](specs/F4-inscricao/spec.md) · [F11 (rascunho)](specs/F11-interface/spec.md)
+- Specs das features: [F0](specs/F0-fundacao/spec.md) · [F1](specs/F1-acesso/spec.md) · [F2](specs/F2-empreendimentos/spec.md) · [F3](specs/F3-trilhas/spec.md) · [F4](specs/F4-inscricao/spec.md) · [F5](specs/F5-execucao/spec.md) · [F6](specs/F6-professor/spec.md) · [F7](specs/F7-prontuario/spec.md) · [F8 (rascunho)](specs/F8-niveis/spec.md) · [F9](specs/F9-estatisticas/spec.md) · [F10](specs/F10-banners/spec.md) · [F11](specs/F11-interface/spec.md)
 - [Diagnóstico da interface](specs/diagnostico-interface.md) (2026-11-25)
 - [Levantamento do código × spec](specs/levantamento-codigo-v0.4.md) (2026-10-28, histórico)
 - [Identidade visual da Incubadora Social](https://www.ufsm.br/pro-reitorias/pre/incubadora-social/identidade-visual)
