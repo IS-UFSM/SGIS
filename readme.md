@@ -28,29 +28,37 @@ O projeto segue **Spec Driven Development**: nada é implementado antes de a esp
 |---|---|
 | **IS** (Incubadora Social) | Cria contas de professores e empreendedores, mantém as trilhas de etapa, inscreve empreendimentos e os avança pelas etapas |
 | **Professor** | Cria trilhas personalizadas e valida as atividades delas |
-| **Empreendedor** | Representa um empreendimento: vê as trilhas em que ele está inscrito e marca as atividades |
+| **Empreendedor** | É a **conta do empreendimento**, um login único compartilhado pelas pessoas dele: vê o perfil do empreendimento e as trilhas em que ele está inscrito, e marca as atividades |
 | **Admin** | Gerencia as contas da plataforma; não acessa dados de negócio |
 
-As etapas da incubação são **Pré-incubação → Incubação → Desincubação**. Todo empreendimento novo entra automaticamente na trilha de Pré-incubação.
+As etapas da incubação são **Pré-incubação → Incubação → Desincubação**. Todo empreendimento novo entra automaticamente na trilha de Pré-incubação, quando ela está publicada.
 
 Parte dessas funções ainda está em construção (por exemplo, marcar e validar atividades é a F5); veja a situação de cada uma abaixo.
 
 ## Situação do projeto
 
-| Feature | Spec | Código |
-|---|---|---|
-| F0 · Fundação (nada sem login, admin, CI) | ✅ aprovada | ❌ |
-| F1 · Acesso e contas | ✅ aprovada | 🟡 parcial |
-| F2 · Empreendimentos | ✅ aprovada | 🟡 parcial |
-| F3 · Trilhas | ✅ aprovada | ✅ concluída |
-| F4 · Inscrição e etapas | ✅ aprovada | 🟡 parcial |
-| F5 · Execução e validação | — | ❌ |
-| F6 · Visão do professor | — | ❌ |
-| F7 · Prontuário | — | ❌ |
-| F8 · Níveis por eixo | — | ❌ |
-| F9 · Estatísticas da IS | — | ❌ |
+Atualizado em 2026-11-30. Todas as tarefas abertas como issue até agora foram concluídas e estão na `main`.
 
-O detalhe, requisito por requisito, está em [`specs/levantamento-codigo-v0.4.md`](specs/levantamento-codigo-v0.4.md).
+| Feature | Spec | Plano e tarefas | Código |
+|---|---|---|---|
+| F0 · Fundação (nada sem login, admin, CI) | ✅ aprovada | ✅ aprovados | ✅ concluída (T1–T5) |
+| F1 · Acesso e contas | ✅ aprovada | ✅ aprovados | ✅ concluída (T1–T6) |
+| F2 · Empreendimentos | ✅ aprovada (v0.5) | ✅ aprovados (v0.5) | ✅ concluída (T1–T8) |
+| F3 · Trilhas | ✅ aprovada (v0.5) | 🟡 ainda da v0.4 | 🟡 T1–T7 concluídas; falta a revisão da v0.5 |
+| F4 · Inscrição e etapas | ✅ aprovada (v0.5) | 🟡 ainda da v0.4 | 🟡 T1–T7 concluídas; falta a revisão da v0.5 |
+| F5 · Execução e validação | — | — | ❌ |
+| F6 · Visão do professor | — | — | ❌ |
+| F7 · Prontuário | — | — | ❌ |
+| F8 · Níveis por eixo | — | — | ❌ |
+| F9 · Estatísticas da IS | — | — | ❌ |
+| F10 · Banners | — | — | ❌ |
+| F11 · Interface (identidade visual, celular, acessibilidade) | 📝 rascunho | — | ❌ |
+
+**O que falta da revisão v0.5** (a spec já foi revisada, mas o plano e as tarefas não):
+- **F3:** atividade sem tipo e sem endereço, com descrição em texto formatado e a opção "visível desde a inscrição" (TRL-04); descrição da trilha em texto formatado (TXT-01).
+- **F4:** desistência do empreendedor em trilha personalizada (INS-12, RN-18), com o registro de quem cancelou.
+
+Cada tarefa, com a issue e o PR, está na tabela do início do `tasks.md` de cada feature. O [`levantamento-codigo-v0.4.md`](specs/levantamento-codigo-v0.4.md) mostra a situação em 2026-10-28 e serve só como histórico.
 
 ## Stack
 
@@ -165,9 +173,9 @@ Convenções:
 |---|---|
 | `sgis/` | Configuração (`settings.py`, `urls.py`) e templates base |
 | `usuarios/` | Contas, login, papéis, troca de senha, cadastro pela IS e o comando `popular_banco` |
-| `empreendimentos/` | Empreendimentos e seus representantes |
+| `empreendimentos/` | Empreendimentos, a conta que os representa e os contatos |
 | `trilhas/` | Trilhas, atividades, inscrições e as regras de permissão e estado (`regras.py`) |
-| `specs/` | Constituição, spec mãe, specs de cada feature e o levantamento do código |
+| `specs/` | Constituição, spec mãe, specs de cada feature, o levantamento do código e o diagnóstico da interface |
 | `specs/_arquivo/` | Documentos substituídos, só como histórico |
 | `AGENTS.md`, `CLAUDE.md` | Instruções para ferramentas de IA |
 | `render.yaml` | Infraestrutura no Render |
@@ -176,8 +184,10 @@ Convenções:
 
 - [Constituição](specs/00-constituicao.md): como o sistema é construído
 - [Spec do MVP (spec mãe)](specs/SGIS_SPEC_MVP_v0.4.md): o que o sistema faz
-- Specs das features: [F0](specs/F0-fundacao/spec.md) · [F1](specs/F1-acesso/spec.md) · [F2](specs/F2-empreendimentos/spec.md) · [F3](specs/F3-trilhas/spec.md) · [F4](specs/F4-inscricao/spec.md)
-- [Levantamento do código × spec](specs/levantamento-codigo-v0.4.md)
+- Specs das features: [F0](specs/F0-fundacao/spec.md) · [F1](specs/F1-acesso/spec.md) · [F2](specs/F2-empreendimentos/spec.md) · [F3](specs/F3-trilhas/spec.md) · [F4](specs/F4-inscricao/spec.md) · [F11 (rascunho)](specs/F11-interface/spec.md)
+- [Diagnóstico da interface](specs/diagnostico-interface.md) (2026-11-25)
+- [Levantamento do código × spec](specs/levantamento-codigo-v0.4.md) (2026-10-28, histórico)
+- [Identidade visual da Incubadora Social](https://www.ufsm.br/pro-reitorias/pre/incubadora-social/identidade-visual)
 - Reuniões com a IS: [08/10](https://docs.google.com/document/d/1hjom8iviEU5f6He7RsyRFO3UuHWmsLh_FywNCSXnfks/edit?tab=t.0#heading=h.4czhe7wpdyt5)
 
 ## Contexto acadêmico

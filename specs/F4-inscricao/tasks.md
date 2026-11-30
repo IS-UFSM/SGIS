@@ -7,9 +7,17 @@ Cada tarefa cabe num PR e vira uma issue no GitHub. O título da issue é o tít
 
 **Tamanho:** P (algumas horas) · M (1 a 2 dias).
 
+**Situação:** T1 a T7 concluídas em 2026-11-28. A spec foi revisada para a v0.5 (desistência, INS-12), e este plano e estas tarefas ainda não.
+
 | Tarefa | Issue | Entrada na `main` |
 |---|---|---|
-| T1 · Restringir a inscrição | #22 | PR #23 (em revisão) |
+| T1 · Restringir a inscrição | #22 | PR #23 (`0f56bf3`) |
+| T2 · Status Concluída | #41 | PR #55 (`ff6771c`) |
+| T3 · Regras de inscrição e status | #42 | PR #56 (`f0cf6fd`) |
+| T4 · Entrada automática na Pré-incubação | #43 | PR #70 (`10d9bb8`) |
+| T5 · Tela de etapa | #44 | PR #59 (`299040d`) |
+| T6 · O que o empreendedor vê | #45 | PR #73 (`827e254`) |
+| T7 · Inscrição em lote (S) | #46 | PR #60 (`e9d18ee`) |
 
 ---
 

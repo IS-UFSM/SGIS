@@ -3,7 +3,7 @@
 **Estado:** aprovado · **Data:** 2026-10-23
 **Spec:** [`spec.md`](spec.md) (aprovada) · **Plano:** [`plan.md`](plan.md) (aprovado)
 
-**Situação: concluída em 2026-10-28.**
+**Situação:** T1 a T7 concluídas em 2026-10-28. A spec foi revisada para a v0.5 (atividade sem tipo e endereço, texto formatado, "visível desde a inscrição"), e este plano e estas tarefas ainda não.
 
 | Tarefa | Issue | Entrada na `main` |
 |---|---|---|

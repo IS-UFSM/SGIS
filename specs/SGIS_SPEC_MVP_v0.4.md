@@ -1,6 +1,6 @@
 # SGIS — Especificação do MVP
 
-**Versão:** 0.5.3 (revisão após a segunda reunião com a IS; ver seção 14)
+**Versão:** 0.5.4 (revisão após a segunda reunião com a IS; ver seção 14)
 
 **Substitui:** `_arquivo/SGIS_SPEC_MVP.md` (v0.3) e, para o MVP, o `_arquivo/MODELAGEM_BANCO.md`. A `_arquivo/SGIS_SPEC_COMPLETA.md` continua como registro da visão inicial, mas vários módulos dela foram descartados (ver seção 12).
 
@@ -361,7 +361,7 @@ Cada jornada é um teste de ponta a ponta.
 | RNF-02 | **Isolamento testado automaticamente:** empreendimento A não vê B; professor só vê quem atende; só o dono valida. | M |
 | RNF-03 | **Testes:** toda regra RN e toda jornada J com teste automatizado; teste "toda rota exige login" na CI. | M |
 | RNF-04 | **Mobile:** telas do empreendedor utilizáveis em celular. | M |
-| RNF-05 | **Acessibilidade:** contraste, navegação por teclado, status que não dependem só de cor. | M |
+| RNF-05 | **Acessibilidade:** contraste, navegação por teclado, status que não dependem só de cor. Referência: **WCAG 2.2 nível AA** (base da ABNT NBR 17225:2025), mais os atalhos de teclado do eMAG usados no portal da UFSM (Alt + 1 para o conteúdo, Alt + 2 para o menu). | M |
 | RNF-06 | **Desempenho:** telas principais em até 3 s; listas paginadas. | M |
 | RNF-07 | **Idioma:** pt-BR. | M |
 | RNF-08 | **Hospedagem:** serviços gratuitos (Render: web e Postgres free) enquanto o projeto não tiver piloto com dados reais. | M |
@@ -460,3 +460,4 @@ Cada jornada é um teste de ponta a ponta.
 | 0.5.1 | 2026-11-24 | Banners com uma flag de público por tipo de usuário (BAN-06). Contatos com um **responsável** que pode mudar, e contato provisório na migração (EMP-07). Prazos não correm com a inscrição pausada (INS-08, EXE-02; pendência 12). |
 | 0.5.2 | 2026-11-24 | Contatos: só a IS edita; nome, e-mail e telefone obrigatórios; contato sem vínculo com usuário e não necessariamente uma pessoa (EMP-07). Questões da pausa adiadas (pendências 10, 12 e 13). |
 | 0.5.3 | 2026-11-24 | A IS pode remover contatos, que são apagados de vez (EMP-07; pendência 14). |
+| 0.5.4 | 2026-11-30 | Decisão da spec F11 (7.7): RNF-05 passa a ter como referência o WCAG 2.2 nível AA e os atalhos do eMAG. |

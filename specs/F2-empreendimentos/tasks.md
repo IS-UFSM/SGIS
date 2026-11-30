@@ -9,6 +9,19 @@ Cada tarefa cabe num PR e vira uma issue no GitHub. O título da issue é o tít
 
 **Revisão v0.5:** T1 a T6 continuam, com ajustes de termos e de migrações. Entram **T7 · Contatos** e **T8 · Texto formatado**.
 
+**Situação: concluída em 2026-11-28.**
+
+| Tarefa | Issue | Entrada na `main` |
+|---|---|---|
+| T1 · Model e migrações | #35 | PR #64 (`bf3f0cc`) |
+| T2 · Lista | #36 | PR #65 (`df71377`) |
+| T3 · Perfil | #37 | PR #66 (`ab0c9a1`) |
+| T4 · Edição | #38 | PR #67 (`6b3f924`) |
+| T5 · Campos novos na criação | #39 | PR #68 (`dcc06b1`) |
+| T6 · Desativar e reativar (S) | #40 | PR #72 (`b294d17`) |
+| T7 · Contatos | #62 | PR #71 (`3bf83f4`) |
+| T8 · Texto formatado | #63 | PR #69 (`3b0df7b`) |
+
 ---
 
 ## Ordem e dependências
