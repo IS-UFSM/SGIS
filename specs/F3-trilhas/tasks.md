@@ -1,9 +1,9 @@
 # F3 · Trilhas — tasks
 
-**Estado:** aprovado · **Data:** 2026-10-23
-**Spec:** [`spec.md`](spec.md) (aprovada) · **Plano:** [`plan.md`](plan.md) (aprovado)
+**Estado:** aprovado · **Data:** 2026-11-30 (revisão para a spec v0.5; T1 a T7 foram aprovadas em 2026-10-23 e estão concluídas)
+**Spec:** [`spec.md`](spec.md) (aprovada) · **Plano:** [`plan.md`](plan.md) (revisão v0.5 em rascunho)
 
-**Situação:** T1 a T7 concluídas em 2026-10-28. A spec foi revisada para a v0.5 (atividade sem tipo e endereço, texto formatado, "visível desde a inscrição"), e este plano e estas tarefas ainda não.
+**Situação:** T1 a T7 concluídas em 2026-10-28. **Revisão v0.5:** entram **T8 · Texto formatado nas descrições** e **T9 · Atividade sem tipo e endereço, com "visível desde a inscrição"** ([`plan.md`](plan.md), seção 11).
 
 | Tarefa | Issue | Entrada na `main` |
 |---|---|---|
@@ -14,6 +14,8 @@
 | T5 · Listas por papel | — | PR #19 (`b56b708`) |
 | T6 · Confirmação da IS | — | PR #20 (`6edb7d6`) |
 | T7 · Reordenar | — | PR #21 (`1dea3a8`) |
+| T8 · Texto formatado nas descrições | — | — |
+| T9 · Atividade sem tipo e endereço | — | — |
 
 Cada tarefa cabe num PR e vira uma issue no GitHub. O título da issue é o título da tarefa; o corpo é o bloco da tarefa. Toda tarefa termina com `python manage.py test` e `python manage.py makemigrations --check --dry-run` sem erros.
 
@@ -32,6 +34,15 @@ T1 ─▶ T2 ─▶ T3 ─▶ T4 ─▶ T6
 - **T1 → T2 → T3** é sequencial: cada uma usa o que a anterior criou.
 - **T5** pode andar em paralelo com **T3/T4** depois da T2, mas as três mexem em `trilhas/views.py` e `trilhas/urls.py`. Se forem pessoas diferentes, combinem quem mergeia primeiro e quem atualiza a branch.
 - **T6** vem por último entre as obrigatórias, porque aplica a confirmação em todas as views de alteração criadas em T3 e T4.
+
+**Revisão v0.5:**
+
+```text
+T8 ─▶ T9
+```
+
+- **T8 antes de T9:** a migração da T9 põe o endereço na descrição como HTML, então a descrição já precisa estar em HTML.
+- As duas mexem em `trilhas/migrations/`, assim como a revisão da F4. Quem mergear depois renumera a migração.
 
 ---
 
@@ -207,6 +218,60 @@ T1 ─▶ T2 ─▶ T3 ─▶ T4 ─▶ T6
 
 ---
 
+## T8 · Texto formatado nas descrições
+
+**Branch:** `feat/f3-t8-texto-formatado` · **Tamanho:** P · **Depende de:** —
+
+**Objetivo:** as descrições da trilha e da atividade usam o mini editor e são limpas no servidor (TXT-01, RN-19).
+
+**Fazer** ([`plan.md`](plan.md) seções 11.3, 11.4 e 11.6):
+- [ ] Migração `0010_descricoes_html` (com função reversa), no padrão da `empreendimentos/0007_descricao_html`.
+- [ ] `descricao` com `TextoFormatadoField` no `TrilhaForm`, no `AtividadeForm` e no `AtividadeTextoForm`.
+- [ ] `detalhe.html`: descrições com `texto_formatado` e a classe `texto-formatado`.
+- [ ] `_cartao_trilha.html` e `trilhas_inscritas.html`: descrição com `texto_resumo`.
+
+**Testes novos:**
+- [ ] `test_a05_descricoes_da_trilha_e_da_atividade_formatadas_e_limpas`
+- [ ] `test_migracao_descricoes_viram_html_e_reversa_restaura`
+
+**Pronto quando:**
+- [ ] Negrito, itálico, lista e link aparecem formatados no detalhe da trilha, e um `<script>` enviado à mão some antes de gravar.
+- [ ] A migração foi rodada para frente e para trás numa cópia do `db.sqlite3`, sem perder as quebras de linha.
+
+---
+
+## T9 · Atividade sem tipo e endereço, com "visível desde a inscrição"
+
+**Branch:** `feat/f3-t9-atividade-v05` · **Tamanho:** M · **Depende de:** T8
+
+**Objetivo:** a atividade perde o tipo e o endereço, e ganha a opção "visível desde a inscrição" (TRL-04, spec 3.4).
+
+**Fazer** ([`plan.md`](plan.md) seções 11.2 a 11.6):
+- [ ] `AtividadeTrilha`: sai `Tipo`, `tipo`, `endereco` e a restrição `atividade_link_com_endereco`; entra `visivel_desde_inscricao` (padrão sim).
+- [ ] Migrações `0011_atividade_visivel`, `0012_endereco_na_descricao` (com função reversa) e `0013_remover_tipo_endereco`.
+- [ ] `regras.py`: `CAMPOS_ATIVIDADE` e `CAMPOS_TEXTO_ATIVIDADE` da seção 11.5.
+- [ ] `AtividadeForm` sem `tipo` e `endereco`, com `visivel_desde_inscricao`; `AtividadeTextoForm` só com título e descrição.
+- [ ] `detalhe.html`: sem tipo e endereço; selo "Oculta até a liberação" para quem edita.
+- [ ] `atividade_form.html`: sem o JavaScript do endereço.
+- [ ] O detalhe da trilha não mostra ao empreendedor as atividades ocultas, até a F5 (plano, decisão 11.8).
+- [ ] `popular_banco`, `test_f3.py` e `test_f4.py` sem `tipo` e `endereco`.
+
+**Testes novos ou reescritos:**
+- [ ] `test_a05b_tipo_e_endereco_forjados_sao_ignorados`
+- [ ] `test_a07_padrao_obrigatoria_exige_validacao_e_visivel`
+- [ ] `test_a07b_desmarcar_visivel_em_rascunho_deixa_atividade_oculta`
+- [ ] `test_a07b_empreendedor_nao_ve_atividade_oculta_antes_da_f5`
+- [ ] `test_a11_publicada_aceita_texto_e_ignora_validacao_visibilidade_e_prazo` e `test_a11_campos_editaveis_por_estado` com `{'titulo', 'descricao'}`
+- [ ] `test_migracao_endereco_vai_para_descricao_e_reversa_restaura`
+- [ ] Sai `test_a05_link_sem_endereco_ou_invalido_e_recusado`
+
+**Pronto quando:**
+- [ ] Nenhuma tela mostra tipo nem endereço de atividade, e os links antigos aparecem dentro da descrição.
+- [ ] As três migrações foram rodadas para frente e para trás numa cópia do `db.sqlite3`. O PR diz que a reversa devolve Leitura como Tarefa (plano, decisão de 11.3).
+- [ ] `popular_banco` roda sem erro num banco novo.
+
+---
+
 ## Cobertura dos critérios
 
 | Critério | Tarefa |
@@ -215,10 +280,15 @@ T1 ─▶ T2 ─▶ T3 ─▶ T4 ─▶ T6
 | A-02 | T1 |
 | A-03 | T2 (arquivar etapa), T3 (IS cria personalizada) |
 | A-04 | T3 |
-| A-05, A-06, A-07 | T4 |
+| A-05 | T4 (v0.4), T8 (v0.5) |
+| A-05b | T9 |
+| A-06 | T4 |
+| A-07 | T4 (v0.4), T9 (v0.5) |
+| A-07b | T9 |
 | A-08 | T2 |
 | A-09, A-10 | T2 (regra), T3 (tela) |
-| A-11, A-12 | T4 |
+| A-11 | T4 (v0.4), T9 (v0.5) |
+| A-12 | T4 |
 | A-13 | T2 (regra), T4 (tela) |
 | A-14, A-15 | T2 (regra), T3 (tela) |
 | A-16, A-17, A-19 | T2 (regra), T3 (tela) |
@@ -226,4 +296,4 @@ T1 ─▶ T2 ─▶ T3 ─▶ T4 ─▶ T6
 | A-20, A-21, A-22 | T2 (regra), T5 (tela) |
 | A-23 | T7 |
 
-**F3 concluída quando:** T1 a T6 mergeadas (T7 é desejável), todos os critérios acima com teste passando, e a seção 6 da spec ("Situação atual") e o [`levantamento-codigo-v0.4.md`](../levantamento-codigo-v0.4.md) atualizados para refletir o código novo.
+**F3 concluída quando:** T1 a T6, T8 e T9 mergeadas (T7 é desejável), todos os critérios acima com teste passando, e a seção 6 da spec ("Situação atual") e o [`levantamento-codigo-v0.4.md`](../levantamento-codigo-v0.4.md) atualizados para refletir o código novo.

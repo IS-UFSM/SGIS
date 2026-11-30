@@ -1,13 +1,13 @@
 # F4 · Inscrição e etapas — tasks
 
-**Estado:** aprovado · **Data:** 2026-11-04
-**Spec:** [`spec.md`](spec.md) (aprovada) · **Plano:** [`plan.md`](plan.md) (aprovado)
+**Estado:** aprovado · **Data:** 2026-11-30 (revisão para a spec v0.5; T1 a T7 foram aprovadas em 2026-11-04 e estão concluídas)
+**Spec:** [`spec.md`](spec.md) (aprovada) · **Plano:** [`plan.md`](plan.md) (revisão v0.5 em rascunho)
 
 Cada tarefa cabe num PR e vira uma issue no GitHub. O título da issue é o título da tarefa; o corpo é o bloco da tarefa. Toda tarefa termina com `python manage.py test` e `python manage.py makemigrations --check --dry-run` sem erros.
 
 **Tamanho:** P (algumas horas) · M (1 a 2 dias).
 
-**Situação:** T1 a T7 concluídas em 2026-11-28. A spec foi revisada para a v0.5 (desistência, INS-12), e este plano e estas tarefas ainda não.
+**Situação:** T1 a T7 concluídas em 2026-11-28. **Revisão v0.5:** entra **T8 · Desistência do empreendedor** ([`plan.md`](plan.md), seção 11).
 
 | Tarefa | Issue | Entrada na `main` |
 |---|---|---|
@@ -18,6 +18,7 @@ Cada tarefa cabe num PR e vira uma issue no GitHub. O título da issue é o tít
 | T5 · Tela de etapa | #44 | PR #59 (`299040d`) |
 | T6 · O que o empreendedor vê | #45 | PR #73 (`827e254`) |
 | T7 · Inscrição em lote (S) | #46 | PR #60 (`e9d18ee`) |
+| T8 · Desistência do empreendedor | — | — |
 
 ---
 
@@ -33,6 +34,7 @@ T1 ─▶ T2 ─▶ T3 ─┬─▶ T4
 - **T4, T5 e T6** podem andar em paralelo depois de T3. Mexem em `trilhas/regras.py`, `trilhas/views.py` e `trilhas/urls.py`, então combinem quem mergeia primeiro.
 - **T7** é prioridade S e fica por último (decisão 7.5 da spec).
 - **T4** toca `criar_usuario_view`, que a F1 também altera. Quem vier depois atualiza a branch.
+- **T8** (revisão v0.5) não depende de nada pendente. Ela cria uma migração em `trilhas`, como a T8 e a T9 da F3: quem mergear depois renumera.
 
 ---
 
@@ -194,3 +196,31 @@ T1 ─▶ T2 ─▶ T3 ─┬─▶ T4
 
 **Pronto quando:**
 - [ ] A IS vê quantos foram inscritos e quantos foram ignorados.
+
+---
+
+## T8 · Desistência do empreendedor
+
+**Branch:** `feat/f4-t8-desistencia` · **Tamanho:** P · **Depende de:** —
+
+**Objetivo:** a conta do empreendimento desiste de uma inscrição ativa em trilha personalizada, e as telas distinguem a desistência do cancelamento pela IS (INS-12, RN-18).
+
+**Fazer** ([`plan.md`](plan.md) seção 11):
+- [ ] `Inscricao.cancelado_por`, `foi_desistencia` e `rotulo_status`; migração `0010_inscricao_cancelado_por`.
+- [ ] `regras.py`: transição `desistir` em `TRANSICOES_INSCRICAO`, `pode_desistir` e `desistir`; `cancelar` grava `cancelado_por`.
+- [ ] Rota `desistir` (GET confirma, POST executa) e `trilhas/desistir.html`.
+- [ ] Botão "Desistir" em `trilhas_inscritas.html`, só onde `pode_desistir`.
+- [ ] `rotulo_status` nos selos de `inscricoes.html`, `etapa.html` e `empreendimentos/perfil.html`.
+
+**Testes novos:**
+- [ ] `test_a20_desistencia_cancela_e_registra_a_conta_do_empreendimento`
+- [ ] `test_a22_nao_desiste_de_trilha_de_etapa`
+- [ ] `test_a23_conta_de_outro_empreendimento_nao_desiste`
+- [ ] `test_a24_nao_desiste_de_inscricao_concluida_ou_cancelada`
+- [ ] `test_a25_professor_nao_muda_inscricao`
+- [ ] `test_a26_rotulo_distingue_desistencia_de_cancelamento_pela_is`
+- [ ] `test_desistencia_tira_a_trilha_de_minhas_trilhas`
+
+**Pronto quando:**
+- [ ] A conta do empreendimento desiste pela tela de confirmação, e a IS vê "Desistência" na lista de inscrições e no perfil.
+- [ ] A migração foi rodada para frente e para trás numa cópia do `db.sqlite3`.

@@ -1,9 +1,11 @@
 # F3 · Trilhas — plan
 
-**Estado:** aprovado · **Data:** 2026-10-23
+**Estado:** aprovado · **Data:** 2026-11-30 (revisão para a spec v0.5; a versão aprovada de 2026-10-23 continua valendo para T1 a T7, já concluídas)
 **Spec:** [`spec.md`](spec.md) (aprovada) · **Constituição:** [`../00-constituicao.md`](../00-constituicao.md) · **Situação atual:** [`../levantamento-codigo-v0.4.md`](../levantamento-codigo-v0.4.md)
 
 Como implementar a F3 no código atual. Nenhuma regra nova: onde este plano precisa de uma decisão técnica, ela está marcada como **Decisão de plano**.
+
+**O que mudou na revisão v0.5:** a seção 11 (nova) descreve as mudanças da spec v0.5: atividade sem tipo e sem endereço, com "visível desde a inscrição", e texto formatado nas descrições da trilha e da atividade. As seções 1 a 10 descrevem a implementação da v0.4, já concluída (T1 a T7). Onde elas ficaram desatualizadas, há um aviso apontando para a seção 11.
 
 ---
 
@@ -77,6 +79,8 @@ class Trilha(models.Model):
 **Decisão de plano · manter o nome `usuario_criador`.** O campo representa o "dono" da spec. Renomear mexeria em views, templates e testes sem ganho de comportamento; o `verbose_name` passa a ser "dono". Se quiser o nome `dono` no código, vira uma tarefa de `refactor` separada.
 
 ### 2.2 `AtividadeTrilha` (novo)
+
+> **v0.5:** `tipo`, `endereco` e a restrição `atividade_link_com_endereco` saem, e entra `visivel_desde_inscricao`. Ver a seção 11.2.
 
 ```python
 class AtividadeTrilha(models.Model):
@@ -188,6 +192,8 @@ def mover_atividade(atividade, direcao): ...           # só em rascunho (A-23)
 
 ## 5. Forms (`trilhas/forms.py`)
 
+> **v0.5:** os forms perdem `tipo` e `endereco`, ganham `visivel_desde_inscricao` e usam o mini editor nas descrições. Ver a seção 11.4.
+
 | Form | Campos | Usado em |
 |---|---|---|
 | `TrilhaForm` (existente) | `titulo`, `descricao` (+ `confirmar`, ver abaixo) | Criar e editar trilha |
@@ -226,6 +232,8 @@ def mover_atividade(atividade, direcao): ...           # só em rascunho (A-23)
 ---
 
 ## 7. Templates
+
+> **v0.5:** as descrições passam a ser exibidas como texto formatado, e a atividade deixa de mostrar tipo e endereço. Ver a seção 11.6.
 
 | Template | Situação |
 |---|---|
@@ -295,3 +303,135 @@ Arquivo novo `trilhas/test_f3.py`, um teste por critério, com o ID no nome (Con
 | `CheckConstraint` com `condition=` (sintaxe do Django 5.1+) | O projeto usa Django 6.1; confirmar com `makemigrations` |
 | Banco de produção (Postgres) com dados diferentes do local | A conversão não depende de existir usuário IS (dono vazio nas trilhas de etapa) |
 | Esquecer uma checagem de permissão numa view nova | Toda view de trilha passa por `regras.pode_ver` ou `regras.pode_editar`; um teste de negado por rota |
+
+---
+
+## 11. Revisão v0.5
+
+Implementa o que a spec revisada em 2026-11-24 mudou: TRL-04 (atividade sem tipo e sem endereço, com descrição formatada e "visível desde a inscrição"), TXT-01 e RN-19 nas descrições da trilha e da atividade, e os critérios A-05, A-05b, A-07, A-07b e A-11 na forma nova. Nenhuma regra nova.
+
+### 11.1 Visão geral
+
+| Camada | Arquivo | O que muda |
+|---|---|---|
+| Model | `trilhas/models.py` | `AtividadeTrilha`: sai `Tipo`, `tipo`, `endereco` e a restrição `atividade_link_com_endereco`; entra `visivel_desde_inscricao` |
+| Migrações | `trilhas/migrations/` | Descrições em HTML; campo novo; endereço passa para a descrição; remoção de `tipo` e `endereco` (11.3) |
+| Regras | `trilhas/regras.py` | `CAMPOS_ATIVIDADE` e `CAMPOS_TEXTO_ATIVIDADE` (11.5) |
+| Forms | `trilhas/forms.py` | `TrilhaForm`, `AtividadeForm` e `AtividadeTextoForm` (11.4) |
+| Templates | `trilhas/templates/trilhas/` | Descrições formatadas; sem tipo e endereço; selo de atividade oculta (11.6) |
+| Dados de teste | `popular_banco` | Sem tipo; endereços dentro da descrição |
+| Testes | `trilhas/test_f3.py`, `trilhas/test_f4.py` | Critérios na forma nova e testes das migrações (11.7) |
+
+**Nenhuma dependência nova.** O texto formatado usa as peças que a F2 criou (`sgis/texto.py`, filtros `texto_formatado` e `texto_resumo`, Trix no `base.html`; plano da F2, seção 7a).
+
+### 11.2 Model `AtividadeTrilha`
+
+```python
+class AtividadeTrilha(models.Model):
+    trilha = models.ForeignKey(Trilha, on_delete=models.PROTECT, related_name='atividades')
+    titulo = models.CharField('título', max_length=200)
+    descricao = models.TextField('descrição', blank=True)              # HTML limpo (TXT-01)
+    ordem = models.PositiveIntegerField('ordem')
+    obrigatoria = models.BooleanField('obrigatória', default=True)
+    exige_validacao = models.BooleanField('exige validação', default=True)
+    visivel_desde_inscricao = models.BooleanField(                     # 3.4.5; padrão sim (7.9)
+        'visível desde a inscrição', default=True,
+    )
+    prazo_fixo = models.DateField('prazo fixo', null=True, blank=True)
+    dias_apos_inscricao = models.PositiveIntegerField('dias após a inscrição', null=True, blank=True)
+    criada_em = models.DateTimeField('criada em', auto_now_add=True)
+    arquivada_em = models.DateTimeField('arquivada em', null=True, blank=True)
+    # Restrições: ficam `atividade_um_prazo` e `atividade_dias_positivo`.
+```
+
+- A descrição da `Trilha` não muda no model: continua `TextField`, agora com HTML limpo.
+- **Decisão de plano · o nome `visivel_desde_inscricao`.** É o nome da spec. A F5 (EXE-12) vai precisar de um registro de liberação por inscrição. Este campo só diz se a atividade começa oculta.
+
+### 11.3 Migrações
+
+Os números são os próximos livres na `main` hoje. Se a revisão da F4 (que também mexe em `trilhas`) entrar antes, eles andam.
+
+| Migração | Tipo | Conteúdo | Reversa |
+|---|---|---|---|
+| `0010_descricoes_html` | Dados | Descrições da trilha e da atividade em texto simples viram HTML: `linebreaks(escape(texto))`. Descrições que já têm marcação ficam como estão | Devolve texto simples, como a `empreendimentos/0007_descricao_html` |
+| `0011_atividade_visivel` | Esquema | `AddField` de `visivel_desde_inscricao`, `default=True`. As atividades que já existem ficam visíveis desde a inscrição, como hoje (spec, seção 6) | Automática |
+| `0012_endereco_na_descricao` | Dados | Atividade com endereço ganha, no fim da descrição, o parágrafo `<p>Link: <a href="…">…</a></p>`, com o endereço escapado | Ver abaixo |
+| `0013_remover_tipo_endereco` | Esquema | `RemoveConstraint` de `atividade_link_com_endereco`; `AlterField` de `tipo` com `default='tarefa'` (para a reversa conseguir recriar a coluna, como na `0008`); `RemoveField` de `tipo` e de `endereco` | Automática |
+
+**Reversa da `0012`:**
+- Procura o último parágrafo no formato exato que a ida acrescentou (`<p>Link: <a href="URL">URL</a></p>`, no fim da descrição).
+- Quando o encontra, tira o parágrafo da descrição, devolve a URL para `endereco` e marca `tipo='link'`.
+- As outras atividades ficam com o `tipo='tarefa'` que a reversa da `0013` recriou.
+
+**Decisão de plano · a reversa não recupera Leitura × Tarefa.** O tipo deixa de existir na v0.5, e guardá-lo em outro lugar contrariaria a spec. A reversa existe para desfazer a implantação, e a única perda é o rótulo Leitura, que volta como Tarefa. Isso é dito no PR.
+
+**A testar à mão antes do PR** (Constituição, Art. 7.4): rodar as quatro migrações para frente e para trás numa cópia do `db.sqlite3` e conferir que as descrições com quebras de linha e os endereços voltam como eram.
+
+### 11.4 Forms
+
+| Form | Campos (v0.5) | Mudanças |
+|---|---|---|
+| `TrilhaForm` | `titulo`, `descricao` | `descricao` vira `TextoFormatadoField` (TXT-01) |
+| `AtividadeForm` | `titulo`, `descricao`, `obrigatoria`, `exige_validacao`, `visivel_desde_inscricao`, `prazo_fixo`, `dias_apos_inscricao` | Saem `tipo` e `endereco` e a validação "Link exige endereço". `descricao` vira `TextoFormatadoField`. `visivel_desde_inscricao` usa o mesmo Sim/Não de `obrigatoria`, que vale Sim quando não é enviado (A-07) |
+| `AtividadeTextoForm` | `titulo`, `descricao` | Sai `endereco` e a validação de Link. `descricao` vira `TextoFormatadoField` |
+
+- **A-05b e A-11:** `tipo` e `endereco` não existem nos forms nem no model, então um valor forjado é simplesmente ignorado. No `AtividadeTextoForm`, a visibilidade, como a obrigatoriedade, a validação e o prazo, também não é um campo, e o valor forjado é ignorado.
+- O rótulo de `visivel_desde_inscricao` na tela: "Visível desde a inscrição". O texto de ajuda: "Não: a atividade fica oculta até você liberá-la para cada empreendimento."
+
+### 11.5 Regras (`trilhas/regras.py`)
+
+```python
+CAMPOS_ATIVIDADE = (
+    'titulo', 'descricao', 'obrigatoria', 'exige_validacao',
+    'visivel_desde_inscricao', 'prazo_fixo', 'dias_apos_inscricao',
+)
+CAMPOS_TEXTO_ATIVIDADE = ('titulo', 'descricao')   # trilha publicada (3.5.3)
+```
+
+Nenhuma função muda de comportamento: `campos_editaveis` e `acrescentar_atividade` já trabalham sobre essas tuplas.
+
+### 11.6 Templates
+
+| Template | Mudança |
+|---|---|
+| `trilhas/detalhe.html` | Descrição da trilha e das atividades com `texto_formatado` e a classe `texto-formatado` (sai `whitespace-pre-line`). Sai o selo do tipo e o link do endereço. Atividade com `visivel_desde_inscricao` desmarcado ganha o selo **"Oculta até a liberação"**, com texto (RNF-05), para quem edita a trilha |
+| `trilhas/atividade_form.html` | Sai o JavaScript que mostrava o endereço só para Link. O editor vem do widget do `TextoFormatadoField` |
+| `trilhas/criar_trilha.html` | Nenhuma mudança: o widget traz o editor |
+| `trilhas/_cartao_trilha.html` e `trilhas/trilhas_inscritas.html` | Descrição da trilha com `texto_resumo` (cartões e listas) |
+
+### 11.7 Testes
+
+Em `trilhas/test_f3.py`, os testes de A-05, A-07 e A-11 são reescritos para a forma nova, e entram os de A-05b, A-07b e das migrações:
+
+| Critério | Teste |
+|---|---|
+| A-05 | `test_a05_descricoes_da_trilha_e_da_atividade_formatadas_e_limpas` (negrito e link sobrevivem; `<script>` e `onclick` somem; vale para a trilha e para a atividade) |
+| A-05b | `test_a05b_tipo_e_endereco_forjados_sao_ignorados` |
+| A-07 | `test_a07_padrao_obrigatoria_exige_validacao_e_visivel` |
+| A-07b | `test_a07b_desmarcar_visivel_em_rascunho_deixa_atividade_oculta`, `test_a07b_empreendedor_nao_ve_atividade_oculta_antes_da_f5` (11.8) |
+| A-11 | `test_a11_publicada_aceita_texto_e_ignora_validacao_visibilidade_e_prazo` |
+| Migração | `test_migracao_descricoes_viram_html_e_reversa_restaura` |
+| Migração | `test_migracao_endereco_vai_para_descricao_e_reversa_restaura` |
+
+- O teste atual `test_a05_link_sem_endereco_ou_invalido_e_recusado` sai, porque a regra deixou de existir.
+- O `test_a11_campos_editaveis_por_estado` passa a esperar `{'titulo', 'descricao'}`.
+- As linhas de `trilhas/test_f3.py`, `trilhas/test_f4.py` e do `popular_banco` que criam atividade com `tipo` ou `endereco` perdem esses argumentos.
+
+**Verificação final:** `python manage.py test` e `python manage.py makemigrations --check --dry-run` sem erros.
+
+### 11.8 Atividade oculta antes da F5
+
+**O problema.** A spec diz que o empreendedor só vê as atividades liberadas (3.6) e deixa para a F5 a liberação e o que ele vê enquanto a atividade está oculta (3.4.5, fora de escopo). Mas, com esta revisão, o dono já pode criar atividades ocultas, e hoje o detalhe da trilha mostra todas as atividades ativas para o empreendedor.
+
+**Decisão do responsável (2026-11-30):** até a F5, o detalhe da trilha **não mostra ao empreendedor** as atividades com `visivel_desde_inscricao` desmarcado, já que ainda não há como liberá-las.
+- No `detalhe_trilha_view`, quando quem vê é empreendedor, a lista de atividades ativas é filtrada por `visivel_desde_inscricao=True`. A IS, o dono e os professores que atendem continuam vendo todas.
+- Teste: `test_a07b_empreendedor_nao_ve_atividade_oculta_antes_da_f5`.
+- A F5 (EXE-12) substitui esse filtro pela regra completa de liberação por empreendimento.
+
+### 11.9 Riscos
+
+| Risco | Mitigação |
+|---|---|
+| A ida da `0012` gerar HTML inválido com um endereço estranho | O endereço passa por `escape` e o resultado por `limpar_html`. Um endereço com esquema fora de `http`, `https` e `mailto` perde o `href`, mas o texto continua na descrição |
+| Conflito de numeração com a migração da revisão da F4 | Números decididos na hora do PR; a que entrar depois renumera (nenhuma foi aplicada em produção) |
+| Atividade oculta aparecer para o empreendedor antes da F5 | Filtro no detalhe da trilha, com teste (11.8) |

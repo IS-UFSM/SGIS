@@ -1,9 +1,11 @@
 # F4 · Inscrição e etapas — plan
 
-**Estado:** aprovado · **Data:** 2026-11-04
+**Estado:** aprovado · **Data:** 2026-11-30 (revisão para a spec v0.5; a versão aprovada de 2026-11-04 continua valendo para T1 a T7, já concluídas)
 **Spec:** [`spec.md`](spec.md) (aprovada) · **Constituição:** [`../00-constituicao.md`](../00-constituicao.md) · **Situação atual:** [`../levantamento-codigo-v0.4.md`](../levantamento-codigo-v0.4.md)
 
 Como implementar a F4 no código atual. Nenhuma regra nova: onde este plano precisa de uma decisão técnica, ela está marcada como **Decisão de plano**.
+
+**O que mudou na revisão v0.5:** a seção 11 (nova) descreve a desistência (INS-12, RN-18) e o registro de quem cancelou. As seções 1 a 10 descrevem a implementação da v0.4, já concluída (T1 a T7).
 
 ---
 
@@ -256,3 +258,132 @@ As migrações deixam Incubação e Desincubação em **rascunho**. Os testes qu
 | A F5 precisar criar execuções em vários lugares | Um único auxiliar de criação de inscrição (seção 4) |
 | Reversa da migração perder a diferença entre concluída e cancelada | Registrada na seção 3; aceitável, porque só se usa em caso de rollback |
 | Inscrição criada pelo `/admin/` sem as regras | RN-16 e F0 (seção 8) |
+
+---
+
+## 11. Revisão v0.5
+
+Implementa o que a spec revisada em 2026-11-24 acrescentou: a **desistência** do empreendedor (INS-12, RN-18, spec 3.9) e o registro de **quem cancelou** (3.5.5), com os critérios A-20 e A-22 a A-26. A desistência de inscrição **pausada** (A-21) continua adiada (decisão 7.12). Nenhuma regra nova.
+
+### 11.1 Visão geral
+
+| Camada | Arquivo | O que muda |
+|---|---|---|
+| Model | `trilhas/models.py` | `Inscricao` ganha `cancelado_por` e as propriedades `foi_desistencia` e `rotulo_status` |
+| Migração | `trilhas/migrations/` | `AddField` de `cancelado_por` |
+| Regras | `trilhas/regras.py` | Transição `desistir` em `TRANSICOES_INSCRICAO`; funções `pode_desistir` e `desistir`; `cancelar` grava quem cancelou |
+| Views e URLs | `trilhas/views.py`, `trilhas/urls.py` | Rota `desistir`, com tela de confirmação |
+| Templates | `trilhas/templates/trilhas/`, `empreendimentos/perfil.html` | Botão "Desistir"; confirmação; rótulo "Desistência" ou "Cancelada pela IS" |
+| Testes | `trilhas/test_f4.py` | A-20 e A-22 a A-26 |
+
+Nenhuma dependência nova.
+
+### 11.2 Model `Inscricao`
+
+```python
+cancelado_por = models.ForeignKey(                  # 3.5.5; vazio nas canceladas antes da v0.5
+    settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+    null=True, blank=True,
+    related_name='inscricoes_canceladas', verbose_name='cancelado por',
+)
+
+@property
+def foi_desistencia(self):
+    """INS-12: cancelada pela própria conta do empreendimento."""
+    return (
+        self.status == self.Status.CANCELADA
+        and self.cancelado_por_id is not None
+        and self.cancelado_por_id == self.empreendimento.representante_id
+    )
+
+@property
+def rotulo_status(self):
+    """3.5.5: as telas distinguem a desistência do cancelamento pela IS."""
+    if self.status == self.Status.CANCELADA:
+        return 'Desistência' if self.foi_desistencia else 'Cancelada pela IS'
+    return self.get_status_display()
+```
+
+**Decisão de plano · desistência é "cancelada pela conta do empreendimento".** A spec mãe diz que `cancelado_por` distingue os dois casos (seção 8). O plano compara com o representante do empreendimento, em vez de olhar o papel de quem cancelou, porque é essa a definição de desistência da spec 3.5.5: "cancelada pelo próprio empreendimento". Como a conta do empreendimento nunca muda (F2, 3.2.4), a comparação é estável.
+
+**Decisão de plano · canceladas antigas ficam sem `cancelado_por`.** Antes da v0.5, só a IS podia cancelar. Com o campo vazio, `rotulo_status` mostra "Cancelada pela IS", o que é verdade para todas elas. Não é preciso migração de dados.
+
+### 11.3 Migração
+
+| Migração | Tipo | Conteúdo | Reversa |
+|---|---|---|---|
+| `0010_inscricao_cancelado_por` | Esquema | `AddField` de `cancelado_por` | Automática |
+
+O número é o próximo livre na `main` hoje. A revisão da F3 também cria migrações em `trilhas`; quem mergear depois renumera.
+
+### 11.4 Regras (`trilhas/regras.py`)
+
+```python
+TRANSICOES_INSCRICAO = {
+    # pausar, reativar, cancelar e concluir como hoje
+    'desistir': ({Inscricao.Status.ATIVA}, Inscricao.Status.CANCELADA, 'cancelado_em'),  # 3.9.1
+}
+
+def pode_desistir(usuario, inscricao): ...
+def desistir(inscricao, usuario): ...
+```
+
+- **`pode_desistir`**: verdadeiro só quando
+  - o usuário é a conta do empreendimento da inscrição;
+  - a trilha é personalizada;
+  - a inscrição está ativa.
+
+  Os templates usam esta função para mostrar ou não o botão.
+- **`desistir`** recusa nesta ordem:
+  1. quem não é a conta do empreendimento da inscrição → `PermissionDenied` (A-23, que vale também para professor, IS e outras contas);
+  2. trilha de etapa → `RegraViolada` (A-22, RN-18);
+  3. status fora das origens da transição → `RegraViolada` (A-24).
+
+  Se passar, grava o status, `cancelado_em` e `cancelado_por`. **Não** mexe no `motivo` (3.9.3). As origens e o destino vêm de `TRANSICOES_INSCRICAO`, como nas outras transições (Constituição, Art. 7.5).
+- **`alterar_status`, ação `cancelar`:** passa a gravar também `cancelado_por`, que é a IS.
+- **A-25:** o professor já não muda inscrição hoje, porque `alterar_status` só aceita a IS. Falta só o teste.
+
+### 11.5 Rota e view
+
+| Rota | Nome | Método | Quem | O que faz | Critérios |
+|---|---|---|---|---|---|
+| `trilhas/inscricoes/<pk>/desistir/` | `desistir` | GET | Empreendedor | Tela de confirmação: trilha, empreendimento, o que vai acontecer e que não dá para desfazer | A-20 |
+| `trilhas/inscricoes/<pk>/desistir/` | `desistir` | POST | Empreendedor | `regras.desistir`; volta para "Minhas trilhas" com mensagem | A-20, A-22 a A-24 |
+
+- A view usa `@papel_requerido(Usuario.Papel.EMPREENDEDOR)`. Na tela de confirmação, quem não pode desistir dessa inscrição recebe 403 (A-23) ou a mensagem da regra (A-22, A-24), sem ver dado de outro empreendimento.
+- **Decisão de plano · confirmação por tela, não por `confirm()`.** Uma tela própria funciona sem JavaScript, é testável e já segue o padrão único de confirmação que a F11 propõe: dizer o que vai acontecer e nomear o botão com a ação ("Desistir da trilha").
+
+### 11.6 Templates
+
+| Template | Mudança |
+|---|---|
+| `trilhas/trilhas_inscritas.html` | Botão "Desistir" nas inscrições em que `pode_desistir` é verdadeiro, longe das outras ações |
+| `trilhas/desistir.html` | **Novo.** Confirmação, com os botões "Desistir da trilha" e "Voltar" |
+| `trilhas/inscricoes.html`, `trilhas/etapa.html`, `empreendimentos/perfil.html` | O selo de status usa `inscricao.rotulo_status`, sempre com texto (RNF-05) |
+
+### 11.7 Testes
+
+Em `trilhas/test_f4.py`:
+
+| Critério | Teste |
+|---|---|
+| A-20 | `test_a20_desistencia_cancela_e_registra_a_conta_do_empreendimento` (status, data, `cancelado_por`, rótulo "Desistência" para a IS, motivo intocado) |
+| A-22 | `test_a22_nao_desiste_de_trilha_de_etapa` (sem botão; POST forjado recusado; nada muda) |
+| A-23 | `test_a23_conta_de_outro_empreendimento_nao_desiste` (403; nada muda) |
+| A-24 | `test_a24_nao_desiste_de_inscricao_concluida_ou_cancelada` |
+| A-25 | `test_a25_professor_nao_muda_inscricao` (pausar, reativar, cancelar, concluir e desistir) |
+| A-26 | `test_a26_rotulo_distingue_desistencia_de_cancelamento_pela_is` (inclui uma cancelada antiga, sem `cancelado_por`) |
+| 3.9.5 | `test_desistencia_tira_a_trilha_de_minhas_trilhas` |
+
+**Verificação final:** `python manage.py test` e `python manage.py makemigrations --check --dry-run` sem erros.
+
+### 11.8 Riscos
+
+| Risco | Mitigação |
+|---|---|
+| Conflito de numeração com as migrações da revisão da F3 | O número é decidido na hora do PR |
+| Desistência acidental pelo celular | Tela de confirmação e botão separado das outras ações (11.5 e 11.6) |
+
+### 11.9 Observação para a spec
+
+A spec mãe (TXT-01) inclui os **motivos** entre os textos com mini editor, mas a spec da F4 revisada não cita TXT-01. Este plano não muda o campo `motivo`. Se ele deve usar o mini editor, isso entra primeiro na spec da F4.
