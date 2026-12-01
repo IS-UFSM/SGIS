@@ -43,8 +43,8 @@ class TrilhaForm(forms.ModelForm):
 SIM_NAO = (('sim', 'Sim'), ('nao', 'Não'))
 
 
-def _sim_nao(rotulo):
-    """Sim/Não que, quando não enviado, vale Sim (A-07: padrão obrigatória e exige validação)."""
+def _sim_nao(rotulo, ajuda=''):
+    """Sim/Não que, quando não enviado, vale Sim (A-07: obrigatória, exige validação e visível)."""
     return forms.TypedChoiceField(
         label=rotulo,
         choices=SIM_NAO,
@@ -52,6 +52,7 @@ def _sim_nao(rotulo):
         empty_value=True,
         required=False,
         initial='sim',
+        help_text=ajuda,
         widget=forms.Select(attrs={'class': CLASSES_INPUT}),
     )
 
@@ -62,24 +63,22 @@ class AtividadeForm(forms.ModelForm):
     descricao = TextoFormatadoField(label='Descrição', required=False)  # TXT-01
     obrigatoria = _sim_nao('Obrigatória')
     exige_validacao = _sim_nao('Exige validação')
+    visivel_desde_inscricao = _sim_nao(
+        'Visível desde a inscrição',
+        'Não: a atividade fica oculta até você liberá-la para cada empreendimento.',
+    )
 
     class Meta:
         model = AtividadeTrilha
-        fields = [
-            'titulo', 'descricao', 'tipo', 'endereco', 'obrigatoria',
-            'exige_validacao', 'prazo_fixo', 'dias_apos_inscricao',
-        ]
+        fields = list(regras.CAMPOS_ATIVIDADE)
         labels = {
             'titulo': 'Título',
             'descricao': 'Descrição',
-            'endereco': 'Endereço (para atividades do tipo Link)',
             'prazo_fixo': 'Prazo fixo',
             'dias_apos_inscricao': 'Ou: prazo em dias após a inscrição',
         }
         widgets = {
             'titulo': forms.TextInput(attrs={'class': CLASSES_INPUT, 'autofocus': True}),
-            'tipo': forms.Select(attrs={'class': CLASSES_INPUT}),
-            'endereco': forms.URLInput(attrs={'class': CLASSES_INPUT, 'placeholder': 'https://'}),
             'prazo_fixo': forms.DateInput(attrs={'class': CLASSES_INPUT, 'type': 'date'}, format='%Y-%m-%d'),
             'dias_apos_inscricao': forms.NumberInput(attrs={'class': CLASSES_INPUT, 'min': 1}),
         }
@@ -93,9 +92,6 @@ class AtividadeForm(forms.ModelForm):
     def clean(self):
         cleaned = super().clean()
         # Erros presos a um campo: assim as restrições do banco não repetem a mensagem.
-        if cleaned.get('tipo') == AtividadeTrilha.Tipo.LINK and not cleaned.get('endereco'):
-            if 'endereco' not in self.errors:
-                self.add_error('endereco', 'Atividade do tipo Link precisa de um endereço.')  # A-05
         if cleaned.get('prazo_fixo') and cleaned.get('dias_apos_inscricao') is not None:
             self.add_error(
                 'dias_apos_inscricao',
@@ -114,25 +110,15 @@ class AtividadeTextoForm(forms.ModelForm):
 
     class Meta:
         model = AtividadeTrilha
-        fields = ['titulo', 'descricao', 'endereco']
+        fields = list(regras.CAMPOS_TEXTO_ATIVIDADE)
         labels = AtividadeForm.Meta.labels
-        widgets = {campo: AtividadeForm.Meta.widgets[campo] for campo in ('titulo', 'endereco')}
+        widgets = {'titulo': AtividadeForm.Meta.widgets['titulo']}
 
     def clean_titulo(self):
         titulo = self.cleaned_data['titulo'].strip()
         if not titulo:
             raise forms.ValidationError('Informe um título.')
         return titulo
-
-    def clean(self):
-        cleaned = super().clean()
-        if (
-            self.instance.tipo == AtividadeTrilha.Tipo.LINK
-            and not cleaned.get('endereco')
-            and 'endereco' not in self.errors
-        ):
-            self.add_error('endereco', 'Atividade do tipo Link precisa de um endereço.')
-        return cleaned
 
 
 class InscricaoForm(forms.ModelForm):

@@ -71,11 +71,6 @@ class Trilha(models.Model):
 class AtividadeTrilha(models.Model):
     """Atividade de uma trilha (TRL-04)."""
 
-    class Tipo(models.TextChoices):
-        LEITURA = 'leitura', 'Leitura'
-        LINK = 'link', 'Link'
-        TAREFA = 'tarefa', 'Tarefa'
-
     trilha = models.ForeignKey(
         Trilha,
         on_delete=models.PROTECT,
@@ -83,12 +78,13 @@ class AtividadeTrilha(models.Model):
         verbose_name='trilha',
     )
     titulo = models.CharField('título', max_length=200)
-    descricao = models.TextField('descrição', blank=True)
-    tipo = models.CharField('tipo', max_length=10, choices=Tipo.choices)
-    endereco = models.URLField('endereço', blank=True)
+    descricao = models.TextField('descrição', blank=True)  # HTML limpo (TXT-01)
     ordem = models.PositiveIntegerField('ordem')
     obrigatoria = models.BooleanField('obrigatória', default=True)
     exige_validacao = models.BooleanField('exige validação', default=True)
+    visivel_desde_inscricao = models.BooleanField(  # spec 3.4.5; padrão sim (decisão 7.9)
+        'visível desde a inscrição', default=True,
+    )
     prazo_fixo = models.DateField('prazo fixo', null=True, blank=True)
     dias_apos_inscricao = models.PositiveIntegerField(
         'dias após a inscrição', null=True, blank=True,
@@ -117,11 +113,6 @@ class AtividadeTrilha(models.Model):
                     | models.Q(dias_apos_inscricao__gt=0)
                 ),
                 name='atividade_dias_positivo',
-            ),
-            # Atividade do tipo Link precisa de endereço.
-            models.CheckConstraint(
-                condition=~models.Q(tipo='link') | ~models.Q(endereco=''),
-                name='atividade_link_com_endereco',
             ),
         ]
 
