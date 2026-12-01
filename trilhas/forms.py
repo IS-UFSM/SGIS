@@ -1,6 +1,7 @@
 from django import forms
 
 from empreendimentos.models import Empreendimento
+from sgis.texto import TextoFormatadoField
 
 from . import regras
 from .models import AtividadeTrilha, Inscricao, Trilha
@@ -15,6 +16,8 @@ CLASSES_INPUT = (
 class TrilhaForm(forms.ModelForm):
     """Título e descrição da trilha personalizada (criar e editar)."""
 
+    descricao = TextoFormatadoField(label='Descrição', required=False)  # TXT-01
+
     class Meta:
         model = Trilha
         fields = ['titulo', 'descricao']
@@ -26,11 +29,6 @@ class TrilhaForm(forms.ModelForm):
             'titulo': forms.TextInput(attrs={
                 'placeholder': 'Ex.: Gestão financeira básica',
                 'autofocus': True,
-                'class': CLASSES_INPUT,
-            }),
-            'descricao': forms.Textarea(attrs={
-                'placeholder': 'Objetivo da trilha e o que o empreendimento vai aprender',
-                'rows': 5,
                 'class': CLASSES_INPUT,
             }),
         }
@@ -61,6 +59,7 @@ def _sim_nao(rotulo):
 class AtividadeForm(forms.ModelForm):
     """Atividade completa: criar, ou editar com a trilha em rascunho (TRL-04)."""
 
+    descricao = TextoFormatadoField(label='Descrição', required=False)  # TXT-01
     obrigatoria = _sim_nao('Obrigatória')
     exige_validacao = _sim_nao('Exige validação')
 
@@ -79,7 +78,6 @@ class AtividadeForm(forms.ModelForm):
         }
         widgets = {
             'titulo': forms.TextInput(attrs={'class': CLASSES_INPUT, 'autofocus': True}),
-            'descricao': forms.Textarea(attrs={'class': CLASSES_INPUT, 'rows': 4}),
             'tipo': forms.Select(attrs={'class': CLASSES_INPUT}),
             'endereco': forms.URLInput(attrs={'class': CLASSES_INPUT, 'placeholder': 'https://'}),
             'prazo_fixo': forms.DateInput(attrs={'class': CLASSES_INPUT, 'type': 'date'}, format='%Y-%m-%d'),
@@ -112,11 +110,13 @@ class AtividadeForm(forms.ModelForm):
 class AtividadeTextoForm(forms.ModelForm):
     """Só os textos da atividade, com a trilha publicada (A-11: o resto não muda)."""
 
+    descricao = TextoFormatadoField(label='Descrição', required=False)  # TXT-01
+
     class Meta:
         model = AtividadeTrilha
         fields = ['titulo', 'descricao', 'endereco']
         labels = AtividadeForm.Meta.labels
-        widgets = {campo: AtividadeForm.Meta.widgets[campo] for campo in fields}
+        widgets = {campo: AtividadeForm.Meta.widgets[campo] for campo in ('titulo', 'endereco')}
 
     def clean_titulo(self):
         titulo = self.cleaned_data['titulo'].strip()

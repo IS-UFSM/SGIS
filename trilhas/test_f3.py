@@ -22,6 +22,63 @@ OUTROS_APPS = [
 ]
 
 
+class MigracaoDasDescricoesTests(TransactionTestCase):
+    """F3 · T8: a 0010 converte as descrições em HTML, e a reversa devolve texto simples."""
+
+    serialized_rollback = True  # ver MigracaoF3Tests
+
+    antes = [('trilhas', '0009_inscricao_concluida')]
+    depois = [('trilhas', '0010_descricoes_html')]
+
+    def migrar(self, alvo):
+        executor = MigrationExecutor(connection)
+        executor.loader.build_graph()
+        executor.migrate(alvo)
+        return executor.loader.project_state(alvo).apps
+
+    def tearDown(self):
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())
+
+    def test_migracao_descricoes_viram_html_e_reversa_restaura(self):
+        apps = self.migrar(self.antes)
+        TrilhaAntiga = apps.get_model('trilhas', 'Trilha')
+        AtividadeAntiga = apps.get_model('trilhas', 'AtividadeTrilha')
+        trilha = TrilhaAntiga.objects.get(etapa='incubacao')
+        trilha.descricao = 'Primeira linha.\nCusto & preço\n\nSegundo parágrafo'
+        trilha.save()
+        atividades = {
+            chave: AtividadeAntiga.objects.create(
+                trilha=trilha, titulo=chave, descricao=descricao, tipo='tarefa', ordem=i,
+            )
+            for i, (chave, descricao) in enumerate(
+                (('linhas', 'Leia.\nDepois faça.'), ('vazio', ''), ('menor', 'a < b')), start=1,
+            )
+        }
+        originais = {chave: a.descricao for chave, a in atividades.items()}
+        original_trilha = trilha.descricao
+
+        apps = self.migrar(self.depois)
+        Trilha = apps.get_model('trilhas', 'Trilha')
+        Atividade = apps.get_model('trilhas', 'AtividadeTrilha')
+        self.assertEqual(
+            Trilha.objects.get(pk=trilha.pk).descricao,
+            '<p>Primeira linha.<br>Custo &amp; preço</p>\n\n<p>Segundo parágrafo</p>',
+        )
+        convertido = {chave: Atividade.objects.get(pk=a.pk).descricao for chave, a in atividades.items()}
+        self.assertEqual(convertido, {
+            'linhas': '<p>Leia.<br>Depois faça.</p>', 'vazio': '', 'menor': '<p>a &lt; b</p>',
+        })
+
+        apps = self.migrar(self.antes)
+        TrilhaAntiga = apps.get_model('trilhas', 'Trilha')
+        AtividadeAntiga = apps.get_model('trilhas', 'AtividadeTrilha')
+        self.assertEqual(TrilhaAntiga.objects.get(pk=trilha.pk).descricao, original_trilha)
+        for chave, a in atividades.items():
+            with self.subTest(chave=chave):
+                self.assertEqual(AtividadeAntiga.objects.get(pk=a.pk).descricao, originais[chave])
+
+
 class TrilhasDeEtapaTests(TestCase):
     def test_a02_existem_tres_trilhas_de_etapa(self):
         """A-02 (TRL-01, TRL-03): o sistema instalado tem uma trilha para cada etapa."""
@@ -511,6 +568,33 @@ class TelasDeAtividadeTests(RegrasBaseTests):
 
         self.criar(tipo=AtividadeTrilha.Tipo.LINK, endereco='https://www.ufsm.br/')
         self.assertEqual(self.trilha_x.atividades.get().endereco, 'https://www.ufsm.br/')
+
+    def test_a05_descricoes_da_trilha_e_da_atividade_formatadas_e_limpas(self):
+        """A-05 (TXT-01, RN-19): negrito e link sobrevivem; `<script>` e `onclick` somem."""
+        enviado = (
+            '<p onclick="roubar()"><strong>Leia</strong> o '
+            '<a href="https://www.ufsm.br/">guia</a>.</p><script>alert(1)</script>'
+        )
+        self.client.post(
+            reverse('trilhas:editar', args=[self.trilha_x.pk]),
+            {'titulo': 'Do X', 'descricao': enviado},
+        )
+        self.criar(titulo='Ler', descricao=enviado)
+        self.trilha_x.refresh_from_db()
+        atividade = self.trilha_x.atividades.get()
+        for nome, descricao in (('trilha', self.trilha_x.descricao), ('atividade', atividade.descricao)):
+            with self.subTest(nome):
+                self.assertIn('<strong>Leia</strong>', descricao)
+                self.assertIn('href="https://www.ufsm.br/"', descricao)
+                self.assertNotIn('script', descricao)
+                self.assertNotIn('onclick', descricao)
+
+        pagina = self.client.get(reverse('trilhas:detalhe', args=[self.trilha_x.pk]))
+        self.assertContains(pagina, '<strong>Leia</strong>', count=2)
+        self.assertContains(pagina, 'target="_blank"', count=2)
+        self.assertNotContains(pagina, 'alert(1)')
+        self.assertContains(self.client.get(reverse('trilhas:atividade_criar', args=[self.trilha_x.pk])),
+                            '<trix-editor')
 
     def test_a06_dois_prazos_sao_recusados(self):
         """A-06 (TRL-04)."""
