@@ -15,7 +15,8 @@ from empreendimentos.models import Empreendimento
 from sgis.excecoes import RegraViolada
 from usuarios.models import Usuario
 
-from .models import AtividadeTrilha, Inscricao, Trilha
+from . import regras_execucao
+from .models import AtividadeTrilha, Execucao, Inscricao, Trilha
 
 # Campos de atividade que podem mudar em cada estado da trilha (spec 3.5).
 CAMPOS_ATIVIDADE = (
@@ -170,11 +171,17 @@ def campos_editaveis(trilha):
 
 @transaction.atomic
 def acrescentar_atividade(trilha, usuario, dados):
-    """TRL-04, TRL-06: atividade nova entra no fim, em rascunho ou publicada (A-08, A-12)."""
+    """TRL-04, TRL-06: atividade nova entra no fim, em rascunho ou publicada (A-08, A-12).
+
+    Na trilha publicada, os inscritos ganham a execução dela (F5, EXE-01).
+    """
     exigir_edicao(usuario, trilha)
     ultima = trilha.atividades.aggregate(maior=Max('ordem'))['maior'] or 0
     campos = {campo: valor for campo, valor in dados.items() if campo in CAMPOS_ATIVIDADE}
-    return AtividadeTrilha.objects.create(trilha=trilha, ordem=ultima + 1, **campos)
+    atividade = AtividadeTrilha.objects.create(trilha=trilha, ordem=ultima + 1, **campos)
+    if trilha.status == Trilha.Status.PUBLICADA:
+        criar_execucoes_da_atividade(atividade)
+    return atividade
 
 
 def apagar_atividade(atividade, usuario):
@@ -288,14 +295,49 @@ def proxima_etapa(etapa):
 
 # Inscrever
 
+@transaction.atomic
 def _criar_inscricao(empreendimento, trilha, inscrito_por):
     """Único ponto em que uma inscrição nasce (plano da F4, seção 4).
 
-    A F5 vai criar aqui as execuções das atividades (EXE-01). `inscrito_por` vazio é a
+    Cria junto as execuções das atividades (F5, EXE-01). `inscrito_por` vazio é a
     inscrição automática (3.3.3).
     """
-    return Inscricao.objects.create(
+    inscricao = Inscricao.objects.create(
         empreendimento=empreendimento, trilha=trilha, inscrito_por=inscrito_por,
+    )
+    criar_execucoes_da_inscricao(inscricao)
+    return inscricao
+
+
+# F5 · Execuções (specs/F5-execucao/spec.md, 3.1; plano, 4.1)
+
+def _nova_execucao(inscricao, atividade, agora):
+    """3.1.3 e 3.7: liberada, com prazo, se a atividade é visível desde a inscrição;
+    senão, oculta e sem prazo. Toda execução nasce Pendente (3.1.4)."""
+    if atividade.visivel_desde_inscricao:
+        return Execucao(
+            inscricao=inscricao, atividade=atividade, liberada_em=agora,
+            prazo=regras_execucao.calcular_prazo(atividade, agora),
+        )
+    return Execucao(inscricao=inscricao, atividade=atividade)
+
+
+def criar_execucoes_da_inscricao(inscricao):
+    """EXE-01 (3.1.2): uma execução para cada atividade não arquivada da trilha (A-01)."""
+    agora = timezone.now()
+    atividades = inscricao.trilha.atividades.filter(arquivada_em__isnull=True)
+    Execucao.objects.bulk_create(
+        [_nova_execucao(inscricao, atividade, agora) for atividade in atividades],
+    )
+
+
+def criar_execucoes_da_atividade(atividade):
+    """EXE-01 (3.1.2): atividade nova de trilha publicada ganha uma execução em cada
+    inscrição ativa ou pausada (A-02)."""
+    agora = timezone.now()
+    inscricoes = atividade.trilha.inscricoes.filter(status__in=STATUS_EM_ANDAMENTO)
+    Execucao.objects.bulk_create(
+        [_nova_execucao(inscricao, atividade, agora) for inscricao in inscricoes],
     )
 
 
