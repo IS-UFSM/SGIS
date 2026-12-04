@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load texto %}
 
 {% block titulo %}{{ trilha.titulo }} — SGIS{% endblock %}
 
@@ -37,7 +38,7 @@
       {% if trilha.arquivada_em %} · arquivada em {{ trilha.arquivada_em|date:"d/m/Y" }}{% endif %}
     </p>
     {% if trilha.descricao %}
-      <p class="mt-4 text-sm text-slate-700 whitespace-pre-line">{{ trilha.descricao }}</p>
+      <div class="mt-4 text-sm text-slate-700 texto-formatado">{{ trilha.descricao|texto_formatado }}</div>
     {% endif %}
 
     {% if inscricao_pausada %}
@@ -92,13 +93,12 @@
         <li class="bg-white rounded-xl border border-slate-200/80 p-5 shadow-sm">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <h3 class="font-semibold text-slate-900">{{ forloop.counter }}. {{ atividade.titulo }}</h3>
-            <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-slate-100 text-slate-700">{{ atividade.get_tipo_display }}</span>
+            {% if pode_editar and not atividade.visivel_desde_inscricao %}
+              <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-slate-100 text-slate-700">Oculta até a liberação</span>
+            {% endif %}
           </div>
           {% if atividade.descricao %}
-            <p class="mt-2 text-sm text-slate-600 whitespace-pre-line">{{ atividade.descricao }}</p>
-          {% endif %}
-          {% if atividade.endereco %}
-            <p class="mt-2 text-sm"><a href="{{ atividade.endereco }}" target="_blank" rel="noopener noreferrer" class="text-brand hover:underline break-all">{{ atividade.endereco }}</a></p>
+            <div class="mt-2 text-sm text-slate-600 texto-formatado">{{ atividade.descricao|texto_formatado }}</div>
           {% endif %}
           <p class="mt-3 text-xs text-slate-500">
             {% if atividade.obrigatoria %}Obrigatória{% else %}Opcional{% endif %}

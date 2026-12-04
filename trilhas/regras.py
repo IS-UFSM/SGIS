@@ -19,10 +19,10 @@ from .models import AtividadeTrilha, Inscricao, Trilha
 
 # Campos de atividade que podem mudar em cada estado da trilha (spec 3.5).
 CAMPOS_ATIVIDADE = (
-    'titulo', 'descricao', 'tipo', 'endereco', 'obrigatoria',
-    'exige_validacao', 'prazo_fixo', 'dias_apos_inscricao',
+    'titulo', 'descricao', 'obrigatoria', 'exige_validacao',
+    'visivel_desde_inscricao', 'prazo_fixo', 'dias_apos_inscricao',
 )
-CAMPOS_TEXTO_ATIVIDADE = ('titulo', 'descricao', 'endereco')
+CAMPOS_TEXTO_ATIVIDADE = ('titulo', 'descricao')
 
 
 # Quem é quem

@@ -57,7 +57,12 @@ def detalhe_trilha_view(request, pk):
     if not regras.pode_ver(request.user, trilha):
         raise PermissionDenied
 
-    atividades = list(trilha.atividades.all())
+    atividades = trilha.atividades.all()
+    if request.user.papel == Usuario.Papel.EMPREENDEDOR:
+        # Decisão 11.8 do plano: até a F5 (EXE-12), a atividade oculta não aparece para
+        # o empreendedor, porque ainda não há como liberá-la.
+        atividades = atividades.filter(visivel_desde_inscricao=True)
+    atividades = list(atividades)
     pode_editar = (
         regras.pode_editar(request.user, trilha)
         and trilha.status != Trilha.Status.ARQUIVADA
