@@ -1,0 +1,290 @@
+"""Testes da F5 · Execução e validação (specs/F5-execucao/). Cada teste cita o critério que cobre."""
+
+from datetime import date, datetime, timedelta
+from unittest import mock
+
+from django.contrib import admin
+from django.db import IntegrityError, connection, transaction
+from django.db.migrations.executor import MigrationExecutor
+from django.test import TestCase, TransactionTestCase
+from django.utils import timezone
+
+from empreendimentos.models import Empreendimento
+from usuarios.models import Usuario
+
+from . import regras
+from .models import AtividadeTrilha, Execucao, HistoricoExecucao, Inscricao, Trilha
+from .regras_execucao import calcular_prazo
+
+
+def criar_usuario(email, papel):
+    return Usuario.objects.create_user(email, email.split('@')[0], 'senha-forte-123', papel=papel)
+
+
+def no_dia(dia):
+    """Meio-dia do dia `dia` de dezembro de 2026, no fuso do projeto."""
+    return timezone.make_aware(datetime(2026, 12, dia, 12, 0))
+
+
+class ExecucoesBaseTests(TestCase):
+    """Cenário: IS, o professor X com uma trilha publicada e os empreendimentos A, B e C."""
+
+    def setUp(self):
+        self.is_user = criar_usuario('is@ufsm.br', Usuario.Papel.IS)
+        self.prof_x = criar_usuario('x@ufsm.br', Usuario.Papel.PROFESSOR)
+        self.a = self.empreendimento('A')
+        self.b = self.empreendimento('B')
+        self.c = self.empreendimento('C')
+        self.trilha = Trilha.objects.create(titulo='Precificação', usuario_criador=self.prof_x)
+
+    def empreendimento(self, nome):
+        conta = criar_usuario(f'{nome.lower()}@emp.com', Usuario.Papel.EMPREENDEDOR)
+        return Empreendimento.objects.create(nome=nome, tipo='Artesanato', representante=conta)
+
+    def atividade(self, titulo, trilha=None, **extra):
+        trilha = trilha or self.trilha
+        dono = self.is_user if trilha.e_de_etapa else trilha.usuario_criador
+        return regras.acrescentar_atividade(trilha, dono, {'titulo': titulo, **extra})
+
+    def publicar(self, trilha=None):
+        trilha = trilha or self.trilha
+        dono = self.is_user if trilha.e_de_etapa else trilha.usuario_criador
+        regras.publicar(trilha, dono)
+        trilha.refresh_from_db()
+        return trilha
+
+    def inscrever(self, empreendimento, trilha=None):
+        return regras.inscrever(empreendimento, trilha or self.trilha, self.is_user)
+
+
+class CriacaoDasExecucoesTests(ExecucoesBaseTests):
+    def test_a01_inscricao_cria_execucoes_das_atividades_ativas(self):
+        """A-01 (EXE-01, J-4): uma execução Pendente por atividade ativa; a arquivada fica de fora."""
+        primeira, segunda, terceira, arquivada = (
+            self.atividade(titulo) for titulo in ('Um', 'Dois', 'Três', 'Velha')
+        )
+        self.publicar()
+        regras.arquivar_atividade(arquivada, self.prof_x)
+
+        inscricao = self.inscrever(self.a)
+        execucoes = inscricao.execucoes.all()
+        self.assertEqual([e.atividade for e in execucoes], [primeira, segunda, terceira])
+        self.assertTrue(all(e.status == Execucao.Status.PENDENTE for e in execucoes))
+
+    def test_a02_atividade_nova_cria_execucoes_so_para_ativas_e_pausadas(self):
+        """A-02 (EXE-01): A ativa e B pausada ganham a execução; C cancelada, não."""
+        self.atividade('Primeira')
+        self.publicar()
+        ativa, pausada, cancelada = (self.inscrever(e) for e in (self.a, self.b, self.c))
+        regras.alterar_status(pausada, self.is_user, 'pausar')
+        regras.alterar_status(cancelada, self.is_user, 'cancelar')
+
+        nova = self.atividade('Acrescentada')
+        self.assertEqual(
+            set(nova.execucoes.values_list('inscricao', flat=True)), {ativa.pk, pausada.pk},
+        )
+        self.assertEqual(nova.execucoes.get(inscricao=ativa).status, Execucao.Status.PENDENTE)
+
+    def test_atividade_em_rascunho_nao_cria_execucoes(self):
+        """EXE-01 (3.1.2): só a atividade acrescentada a trilha publicada gera execuções."""
+        atividade = self.atividade('Rascunho')
+        self.assertFalse(atividade.execucoes.exists())
+
+    def test_a03_atividade_oculta_nasce_oculta_e_nao_aparece(self):
+        """A-03 (EXE-01, EXE-12, J-9): só as visíveis nascem liberadas; as outras, ocultas e sem prazo.
+
+        A tela do empreendedor é da T2; aqui, só a criação.
+        """
+        for titulo, visivel in (('Um', True), ('Dois', True), ('Três', False), ('Quatro', False)):
+            self.atividade(titulo, visivel_desde_inscricao=visivel, dias_apos_inscricao=10)
+        self.publicar()
+
+        inscricao = self.inscrever(self.a)
+        execucoes = list(inscricao.execucoes.all())
+        self.assertEqual(len(execucoes), 4)
+        self.assertEqual([e.liberada for e in execucoes], [True, True, False, False])
+        for oculta in execucoes[2:]:
+            self.assertIsNone(oculta.liberada_em)
+            self.assertIsNone(oculta.prazo)
+        self.assertFalse(HistoricoExecucao.objects.exists())  # nascer não grava histórico (plano 2.2)
+
+    def test_execucao_unica_por_inscricao_e_atividade(self):
+        """3.1.1: o banco recusa uma segunda execução do mesmo par."""
+        atividade = self.atividade('Um')
+        self.publicar()
+        inscricao = self.inscrever(self.a)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Execucao.objects.create(inscricao=inscricao, atividade=atividade)
+
+    def test_execucoes_nao_estao_no_admin(self):
+        """RN-16 (plano, 2.2): execuções e histórico não aparecem no /admin/."""
+        self.assertNotIn(Execucao, admin.site._registry)
+        self.assertNotIn(HistoricoExecucao, admin.site._registry)
+
+
+class PrazoTests(ExecucoesBaseTests):
+    def test_a19_prazo_em_dias_conta_da_disponibilidade(self):
+        """A-19 (EXE-02, 3.7.2): da inscrição, ou da criação da atividade, se for depois."""
+        with mock.patch('django.utils.timezone.now', return_value=no_dia(1) - timedelta(days=3)):
+            self.atividade('Antes', dias_apos_inscricao=10)
+            self.publicar()
+        with mock.patch('django.utils.timezone.now', return_value=no_dia(1)):
+            inscricao = self.inscrever(self.a)
+        with mock.patch('django.utils.timezone.now', return_value=no_dia(5)):
+            depois = self.atividade('Depois', dias_apos_inscricao=10)
+
+        self.assertEqual(inscricao.execucoes.get(atividade__titulo='Antes').prazo, date(2026, 12, 11))
+        self.assertEqual(depois.execucoes.get(inscricao=inscricao).prazo, date(2026, 12, 15))
+
+    def test_prazo_fixo_e_sem_prazo(self):
+        """EXE-02 (3.7.1): prazo fixo é a própria data; sem prazo, a execução não tem prazo."""
+        fixo = self.atividade('Fixo', prazo_fixo=date(2027, 1, 20))
+        livre = self.atividade('Livre')
+        self.publicar()
+        inscricao = self.inscrever(self.a)
+        self.assertEqual(inscricao.execucoes.get(atividade=fixo).prazo, date(2027, 1, 20))
+        self.assertIsNone(inscricao.execucoes.get(atividade=livre).prazo)
+
+    def test_calcular_prazo_usa_a_data_local(self):
+        """Plano 4.4: os dias contam da data local de disponibilidade."""
+        atividade = AtividadeTrilha(titulo='X', dias_apos_inscricao=2)
+        self.assertEqual(calcular_prazo(atividade, no_dia(1)), date(2026, 12, 3))
+
+
+class CaminhosDeInscricaoTests(ExecucoesBaseTests):
+    """EXE-01: todos os caminhos em que uma inscrição nasce criam as execuções (plano, 4.1)."""
+
+    def setUp(self):
+        super().setUp()
+        self.atividade('Personalizada')
+        self.publicar()
+        self.etapas = {}
+        for etapa in regras.ETAPAS_EM_ORDEM:
+            trilha = Trilha.objects.get(etapa=etapa)
+            self.atividade(f'De {etapa}', trilha=trilha)
+            if trilha.status == Trilha.Status.RASCUNHO:
+                self.publicar(trilha)
+            self.etapas[etapa] = trilha
+
+    def assert_tem_execucao(self, inscricao):
+        titulos = list(inscricao.execucoes.values_list('atividade__titulo', flat=True))
+        self.assertIn(inscricao.trilha.atividades.last().titulo, titulos)
+
+    def test_inscrever(self):
+        self.assert_tem_execucao(self.inscrever(self.a))
+
+    def test_inscrever_em_lote(self):
+        inscritos, _ = regras.inscrever_em_lote(self.trilha, [self.a, self.b], self.is_user)
+        for inscricao in inscritos:
+            with self.subTest(inscricao=inscricao):
+                self.assert_tem_execucao(inscricao)
+
+    def test_pre_incubacao_automatica(self):
+        """INS-02: o empreendimento novo entra na Pré-incubação já com as execuções."""
+        novo = self.empreendimento('Novo')
+        inscricao = novo.inscricoes.get(trilha=self.etapas[Trilha.Etapa.PRE_INCUBACAO])
+        self.assert_tem_execucao(inscricao)
+
+    def test_avancar_etapa(self):
+        nova = regras.avancar_etapa(self.a, self.is_user, Trilha.Etapa.PRE_INCUBACAO)
+        self.assertEqual(nova.trilha, self.etapas[Trilha.Etapa.INCUBACAO])
+        self.assert_tem_execucao(nova)
+
+    def test_definir_etapa(self):
+        atual = regras.inscricao_de_etapa(self.a)
+        regras.alterar_status(atual, self.is_user, 'cancelar')
+        nova = regras.definir_etapa(self.a, Trilha.Etapa.INCUBACAO, self.is_user)
+        self.assert_tem_execucao(nova)
+
+    def test_publicar_pre_incubacao_inscreve_pendentes_com_execucoes(self):
+        """INS-02 (3.3.2): quem ficou sem etapa entra ao publicar, já com as execuções."""
+        pre = self.etapas[Trilha.Etapa.PRE_INCUBACAO]
+        Trilha.objects.filter(pk=pre.pk).update(status=Trilha.Status.RASCUNHO)
+        sem_etapa = Empreendimento.objects.create(
+            nome='Sem etapa', tipo='Moda',
+            representante=criar_usuario('sem@emp.com', Usuario.Papel.EMPREENDEDOR),
+        )
+        self.assertFalse(sem_etapa.inscricoes.exists())
+        pre.refresh_from_db()
+        self.publicar(pre)
+        self.assert_tem_execucao(sem_etapa.inscricoes.get(trilha=pre))
+
+
+class MigracaoDasExecucoesTests(TransactionTestCase):
+    """F5 · T1: a 0015 cria as execuções das inscrições em andamento (plano, seção 3)."""
+
+    serialized_rollback = True  # as trilhas de etapa vêm das migrações (ver test_f3)
+
+    antes = [('trilhas', '0014_execucao')]
+    depois = [('trilhas', '0015_execucoes_existentes')]
+
+    def migrar(self, alvo):
+        executor = MigrationExecutor(connection)
+        executor.loader.build_graph()
+        executor.migrate(alvo)
+        return executor.loader.project_state(alvo).apps
+
+    def tearDown(self):
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())
+
+    def test_migracao_cria_execucoes_das_inscricoes_em_andamento(self):
+        apps = self.migrar(self.antes)
+        Trilha_ = apps.get_model('trilhas', 'Trilha')
+        Atividade = apps.get_model('trilhas', 'AtividadeTrilha')
+        Inscricao_ = apps.get_model('trilhas', 'Inscricao')
+
+        professor = criar_usuario('p@ufsm.br', Usuario.Papel.PROFESSOR)
+        trilha = Trilha_.objects.create(
+            titulo='T', usuario_criador_id=professor.pk, status='publicada',
+        )
+        visivel = Atividade.objects.create(trilha=trilha, titulo='V', ordem=1, dias_apos_inscricao=10)
+        oculta = Atividade.objects.create(
+            trilha=trilha, titulo='O', ordem=2, visivel_desde_inscricao=False,
+        )
+        Atividade.objects.create(trilha=trilha, titulo='Arq', ordem=3, arquivada_em=timezone.now())
+        inscricoes = {}
+        for status in ('ativa', 'pausada', 'concluida', 'cancelada'):
+            conta = criar_usuario(f'{status}@emp.com', Usuario.Papel.EMPREENDEDOR)
+            # Model de hoje (a tabela não mudou), sem o sinal da Pré-incubação.
+            [empreendimento] = Empreendimento.objects.bulk_create([
+                Empreendimento(nome=status, tipo='Moda', representante=conta),
+            ])
+            inscricoes[status] = Inscricao_.objects.create(
+                empreendimento_id=empreendimento.pk, trilha=trilha, status=status,
+            )
+        Inscricao_.objects.filter(pk=inscricoes['ativa'].pk).update(inscrito_em=no_dia(1))
+
+        apps = self.migrar(self.depois)
+        Execucao_ = apps.get_model('trilhas', 'Execucao')
+        for status in ('ativa', 'pausada'):
+            with self.subTest(status=status):
+                execucoes = Execucao_.objects.filter(inscricao_id=inscricoes[status].pk)
+                self.assertEqual(
+                    set(execucoes.values_list('atividade_id', flat=True)), {visivel.pk, oculta.pk},
+                )
+                self.assertTrue(all(e.status == 'pendente' for e in execucoes))
+                self.assertIsNone(execucoes.get(atividade_id=oculta.pk).liberada_em)
+                self.assertIsNone(execucoes.get(atividade_id=oculta.pk).prazo)
+        for status in ('concluida', 'cancelada'):
+            with self.subTest(status=status):
+                self.assertFalse(Execucao_.objects.filter(inscricao_id=inscricoes[status].pk).exists())
+
+        # Liberada na data mais recente entre a inscrição e a criação da atividade (3.7.2).
+        da_ativa = Execucao_.objects.get(inscricao_id=inscricoes['ativa'].pk, atividade_id=visivel.pk)
+        atividade = Atividade.objects.get(pk=visivel.pk)
+        self.assertEqual(da_ativa.liberada_em, max(no_dia(1), atividade.criada_em))
+        self.assertEqual(
+            da_ativa.prazo, timezone.localdate(da_ativa.liberada_em) + timedelta(days=10),
+        )
+
+        # A reversa apaga as execuções, mas recusa se alguma já tiver histórico.
+        HistoricoExecucao_ = apps.get_model('trilhas', 'HistoricoExecucao')
+        linha = HistoricoExecucao_.objects.create(
+            execucao=da_ativa, acao='marcada', autor_id=conta.pk,
+        )
+        with self.assertRaises(RuntimeError):
+            self.migrar(self.antes)
+        linha.delete()
+        apps = self.migrar(self.antes)
+        self.assertFalse(apps.get_model('trilhas', 'Execucao').objects.exists())

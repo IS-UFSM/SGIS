@@ -174,3 +174,89 @@ class Inscricao(models.Model):
 
     def __str__(self):
         return f'{self.empreendimento} → {self.trilha}'
+
+
+class Execucao(models.Model):
+    """Andamento de uma atividade para uma inscrição (EXE-01)."""
+
+    class Status(models.TextChoices):
+        PENDENTE = 'pendente', 'Pendente'
+        AGUARDANDO = 'aguardando', 'Aguardando validação'
+        DEVOLVIDA = 'devolvida', 'Devolvida'
+        CONCLUIDA = 'concluida', 'Concluída'
+
+    inscricao = models.ForeignKey(
+        Inscricao,
+        on_delete=models.PROTECT,
+        related_name='execucoes',
+        verbose_name='inscrição',
+    )
+    atividade = models.ForeignKey(
+        AtividadeTrilha,
+        on_delete=models.PROTECT,
+        related_name='execucoes',
+        verbose_name='atividade',
+    )
+    status = models.CharField(
+        'status', max_length=10, choices=Status.choices, default=Status.PENDENTE,
+    )
+    # Plano, 2.1: também é a data de disponibilidade, de que conta o prazo em dias.
+    liberada_em = models.DateTimeField(
+        'liberada em', null=True, blank=True, help_text='Vazio = oculta para o empreendimento.',
+    )
+    # Plano, 2.1: o prazo é gravado quando a execução fica disponível; "atrasada" é calculada.
+    prazo = models.DateField('prazo', null=True, blank=True)
+    dias_adiados = models.PositiveIntegerField('dias adiados pela pausa', default=0)
+    criada_em = models.DateTimeField('criada em', auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'execução'
+        verbose_name_plural = 'execuções'
+        ordering = ['atividade__ordem', 'atividade_id']
+        constraints = [
+            # 3.1.1: no máximo uma execução por inscrição e atividade.
+            models.UniqueConstraint(fields=['inscricao', 'atividade'], name='execucao_unica'),
+        ]
+
+    def __str__(self):
+        return f'{self.inscricao} · {self.atividade}'
+
+    @property
+    def liberada(self):
+        return self.liberada_em is not None
+
+
+class HistoricoExecucao(models.Model):
+    """Linha do histórico de uma execução (EXE-08). Só recebe linhas (RN-11)."""
+
+    class Acao(models.TextChoices):
+        LIBERADA = 'liberada', 'Liberada'
+        MARCADA = 'marcada', 'Marcada como concluída'
+        DESFEITA = 'desfeita', 'Marcação desfeita'
+        VALIDADA = 'validada', 'Validada'
+        DEVOLVIDA = 'devolvida', 'Devolvida'
+        REABERTA = 'reaberta', 'Reaberta'
+
+    execucao = models.ForeignKey(
+        Execucao,
+        on_delete=models.PROTECT,
+        related_name='historico',
+        verbose_name='execução',
+    )
+    acao = models.CharField('ação', max_length=10, choices=Acao.choices)
+    autor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='historico_execucoes',
+        verbose_name='autor',
+    )
+    em = models.DateTimeField('em', auto_now_add=True)
+    texto = models.TextField('comentário ou motivo', blank=True)  # HTML limpo (TXT-01)
+
+    class Meta:
+        verbose_name = 'linha do histórico'
+        verbose_name_plural = 'histórico das execuções'
+        ordering = ['em', 'id']
+
+    def __str__(self):
+        return f'{self.execucao} · {self.get_acao_display()}'
