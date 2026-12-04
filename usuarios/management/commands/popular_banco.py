@@ -147,18 +147,18 @@ class Command(BaseCommand):
 
         # 3. Trilhas de mock: as de etapa já existem (migração trilhas/0007);
         #    aqui ganham atividades e são publicadas, junto com uma trilha de professor.
-        L, T, R = AtividadeTrilha.Tipo.LINK, AtividadeTrilha.Tipo.TAREFA, AtividadeTrilha.Tipo.LEITURA
+        guia = '<p>Leia o guia: <a href="https://www.sebrae.com.br/">sebrae.com.br</a></p>'
         atividades_por_etapa = {
             Trilha.Etapa.PRE_INCUBACAO: [
-                (R, 'Conhecer a Incubadora Social', '', 7),
-                (T, 'Descrever o empreendimento', '', 14),
+                ('Conhecer a Incubadora Social', '', 7),
+                ('Descrever o empreendimento', '', 14),
             ],
             Trilha.Etapa.INCUBACAO: [
-                (T, 'Organizar entradas e saidas', '', 30),
-                (L, 'Guia de fluxo de caixa', 'https://www.sebrae.com.br/', None),
+                ('Organizar entradas e saidas', '', 30),
+                ('Guia de fluxo de caixa', guia, None),
             ],
             Trilha.Etapa.DESINCUBACAO: [
-                (T, 'Plano de continuidade', '', 30),
+                ('Plano de continuidade', '', 30),
             ],
         }
         for etapa, atividades in atividades_por_etapa.items():
@@ -174,8 +174,8 @@ class Command(BaseCommand):
             },
         )
         self._preencher_e_publicar(trilha_prof, [
-            (R, 'Conceitos de custo fixo e variavel', '', 7),
-            (T, 'Calcular o preco de um produto', '', 14),
+            ('Conceitos de custo fixo e variavel', '', 7),
+            ('Calcular o preco de um produto', '', 14),
         ])
         self.stdout.write(f'  [OK] Trilha personalizada: {trilha_prof.titulo} ({trilha_prof.get_status_display()})')
 
@@ -183,13 +183,12 @@ class Command(BaseCommand):
 
     def _preencher_e_publicar(self, trilha, atividades):
         """Cria as atividades que faltam e publica a trilha, se ainda for rascunho."""
-        for ordem, (tipo, titulo, endereco, dias) in enumerate(atividades, start=1):
+        for ordem, (titulo, descricao, dias) in enumerate(atividades, start=1):
             AtividadeTrilha.objects.get_or_create(
                 trilha=trilha,
                 titulo=titulo,
                 defaults={
-                    'tipo': tipo,
-                    'endereco': endereco,
+                    'descricao': descricao,
                     'ordem': ordem,
                     'dias_apos_inscricao': dias,
                 },

@@ -79,6 +79,53 @@ class MigracaoDasDescricoesTests(TransactionTestCase):
                 self.assertEqual(AtividadeAntiga.objects.get(pk=a.pk).descricao, originais[chave])
 
 
+class MigracaoDoEnderecoTests(TransactionTestCase):
+    """F3 · T9: a 0012 passa o endereço para a descrição, e a 0013 tira tipo e endereço.
+
+    A reversa devolve o endereço e o tipo Link; Leitura volta como Tarefa (plano, 11.3).
+    """
+
+    serialized_rollback = True  # ver MigracaoF3Tests
+
+    antes = [('trilhas', '0011_atividade_visivel')]
+    depois = [('trilhas', '0013_remover_tipo_endereco')]
+    migrar = MigracaoDasDescricoesTests.migrar
+    tearDown = MigracaoDasDescricoesTests.tearDown
+
+    def test_migracao_endereco_vai_para_descricao_e_reversa_restaura(self):
+        apps = self.migrar(self.antes)
+        Antiga = apps.get_model('trilhas', 'AtividadeTrilha')
+        trilha_id = apps.get_model('trilhas', 'Trilha').objects.get(etapa='incubacao').pk
+        criar = lambda ordem, **campos: Antiga.objects.create(
+            trilha_id=trilha_id, titulo=f'A{ordem}', ordem=ordem, **campos,
+        ).pk
+        com_texto = criar(1, tipo='link', endereco='https://a.b/?x=1&y=2', descricao='<p>Leia.</p>')
+        sem_texto = criar(2, tipo='link', endereco='https://www.ufsm.br/')
+        leitura = criar(3, tipo='leitura', descricao='<p>Só texto.</p>')
+
+        apps = self.migrar(self.depois)
+        Nova = apps.get_model('trilhas', 'AtividadeTrilha')
+        self.assertEqual(
+            Nova.objects.get(pk=com_texto).descricao,
+            '<p>Leia.</p>\n\n<p>Link: <a href="https://a.b/?x=1&amp;y=2" target="_blank" '
+            'rel="noopener noreferrer">https://a.b/?x=1&amp;y=2</a></p>',
+        )
+        self.assertIn('href="https://www.ufsm.br/"', Nova.objects.get(pk=sem_texto).descricao)
+        self.assertEqual(Nova.objects.get(pk=leitura).descricao, '<p>Só texto.</p>')
+
+        apps = self.migrar(self.antes)
+        Antiga = apps.get_model('trilhas', 'AtividadeTrilha')
+        esperado = {
+            com_texto: ('link', 'https://a.b/?x=1&y=2', '<p>Leia.</p>'),
+            sem_texto: ('link', 'https://www.ufsm.br/', ''),
+            leitura: ('tarefa', '', '<p>Só texto.</p>'),  # Leitura volta como Tarefa
+        }
+        for pk, valores in esperado.items():
+            with self.subTest(pk=pk):
+                a = Antiga.objects.get(pk=pk)
+                self.assertEqual((a.tipo, a.endereco, a.descricao), valores)
+
+
 class TrilhasDeEtapaTests(TestCase):
     def test_a02_existem_tres_trilhas_de_etapa(self):
         """A-02 (TRL-01, TRL-03): o sistema instalado tem uma trilha para cada etapa."""
@@ -173,7 +220,7 @@ class RegrasBaseTests(TestCase):
         return self.is_user if trilha.e_de_etapa else trilha.usuario_criador
 
     def atividade(self, trilha, titulo='Ler o guia', **extra):
-        dados = {'titulo': titulo, 'tipo': AtividadeTrilha.Tipo.LEITURA, **extra}
+        dados = {'titulo': titulo, **extra}
         return regras.acrescentar_atividade(trilha, self.dono_de(trilha), dados)
 
     def publicada(self, trilha):
@@ -234,7 +281,7 @@ class EstadosDaTrilhaTests(RegrasBaseTests):
             'publicar': lambda: regras.publicar(trilha, self.prof_x),
             'arquivar': lambda: regras.arquivar(trilha, self.prof_x),
             'acrescentar': lambda: regras.acrescentar_atividade(
-                trilha, self.prof_x, {'titulo': 'X', 'tipo': AtividadeTrilha.Tipo.TAREFA},
+                trilha, self.prof_x, {'titulo': 'X'},
             ),
             'apagar atividade': lambda: regras.apagar_atividade(atividade, self.prof_x),
             'arquivar atividade': lambda: regras.arquivar_atividade(atividade, self.prof_x),
@@ -274,7 +321,7 @@ class AtividadesTests(RegrasBaseTests):
         """A-11 (TRL-06): depois de publicada, só os textos da atividade mudam."""
         self.assertIn('prazo_fixo', regras.campos_editaveis(self.trilha_x))
         trilha = self.publicada(self.trilha_x)
-        self.assertEqual(set(regras.campos_editaveis(trilha)), {'titulo', 'descricao', 'endereco'})
+        self.assertEqual(set(regras.campos_editaveis(trilha)), {'titulo', 'descricao'})
 
     def test_a13_atividade_de_publicada_nao_e_apagada_so_arquivada(self):
         """A-13 (RN-10): em rascunho apaga; publicada, só arquiva."""
@@ -322,7 +369,7 @@ class QuemEditaTests(RegrasBaseTests):
                 self.assertFalse(regras.pode_editar(self.prof_x, trilha))
                 with self.assertRaises(PermissionDenied):
                     regras.acrescentar_atividade(
-                        trilha, self.prof_x, {'titulo': 'X', 'tipo': AtividadeTrilha.Tipo.TAREFA},
+                        trilha, self.prof_x, {'titulo': 'X'},
                     )
 
     def test_a19_empreendedor_e_admin_nao_editam(self):
@@ -554,20 +601,20 @@ class TelasDeAtividadeTests(RegrasBaseTests):
 
     def criar(self, trilha=None, **dados):
         trilha = trilha or self.trilha_x
-        dados = {'titulo': 'Atividade', 'tipo': AtividadeTrilha.Tipo.TAREFA, **dados}
+        dados = {'titulo': 'Atividade', **dados}
         return self.client.post(reverse('trilhas:atividade_criar', args=[trilha.pk]), dados)
 
-    def test_a05_link_sem_endereco_ou_invalido_e_recusado(self):
-        """A-05 (TRL-04)."""
-        for endereco in ('', 'nao-e-um-endereco'):
-            with self.subTest(endereco=endereco):
-                resposta = self.criar(tipo=AtividadeTrilha.Tipo.LINK, endereco=endereco)
-                self.assertEqual(resposta.status_code, 200)
-                self.assertTrue(resposta.context['form'].has_error('endereco'))
-        self.assertFalse(self.trilha_x.atividades.exists())
+    def test_a05b_tipo_e_endereco_forjados_sao_ignorados(self):
+        """A-05b (TRL-04): a atividade não tem tipo nem endereço; valores forjados são ignorados."""
+        resposta = self.criar(tipo='link', endereco='nao-e-um-endereco')
+        self.assertRedirects(resposta, reverse('trilhas:detalhe', args=[self.trilha_x.pk]))
+        atividade = self.trilha_x.atividades.get()
+        self.assertFalse(hasattr(atividade, 'tipo'))
+        self.assertFalse(hasattr(atividade, 'endereco'))
 
-        self.criar(tipo=AtividadeTrilha.Tipo.LINK, endereco='https://www.ufsm.br/')
-        self.assertEqual(self.trilha_x.atividades.get().endereco, 'https://www.ufsm.br/')
+        formulario = self.client.get(reverse('trilhas:atividade_editar', args=[atividade.pk]))
+        self.assertNotIn('tipo', formulario.context['form'].fields)
+        self.assertNotIn('endereco', formulario.context['form'].fields)
 
     def test_a05_descricoes_da_trilha_e_da_atividade_formatadas_e_limpas(self):
         """A-05 (TXT-01, RN-19): negrito e link sobrevivem; `<script>` e `onclick` somem."""
@@ -608,40 +655,71 @@ class TelasDeAtividadeTests(RegrasBaseTests):
         resposta = self.criar(dias_apos_inscricao=0)
         self.assertTrue(resposta.context['form'].has_error('dias_apos_inscricao'))
 
-    def test_a07_padrao_obrigatoria_e_exige_validacao(self):
-        """A-07 (TRL-04): sem informar, a atividade é obrigatória e exige validação."""
+    def test_a07_padrao_obrigatoria_exige_validacao_e_visivel(self):
+        """A-07 (TRL-04): sem informar, a atividade é obrigatória, exige validação e é visível."""
         formulario = self.client.get(reverse('trilhas:atividade_criar', args=[self.trilha_x.pk]))
-        self.assertEqual(formulario.context['form']['obrigatoria'].value(), 'sim')
-        self.assertEqual(formulario.context['form']['exige_validacao'].value(), 'sim')
+        for campo in ('obrigatoria', 'exige_validacao', 'visivel_desde_inscricao'):
+            self.assertEqual(formulario.context['form'][campo].value(), 'sim')
 
         self.criar()
         atividade = self.trilha_x.atividades.get()
         self.assertTrue(atividade.obrigatoria)
         self.assertTrue(atividade.exige_validacao)
+        self.assertTrue(atividade.visivel_desde_inscricao)
 
         self.criar(titulo='Opcional', obrigatoria='nao', exige_validacao='nao')
         opcional = self.trilha_x.atividades.get(titulo='Opcional')
         self.assertFalse(opcional.obrigatoria)
         self.assertFalse(opcional.exige_validacao)
 
-    def test_a11_publicada_aceita_texto_e_ignora_tipo_prazo_e_validacao(self):
+    def test_a07b_desmarcar_visivel_em_rascunho_deixa_atividade_oculta(self):
+        """A-07b (TRL-04, spec 3.4.5): desmarcada, a atividade fica oculta até a liberação."""
+        atividade = self.atividade(self.trilha_x)
+        self.client.post(reverse('trilhas:atividade_editar', args=[atividade.pk]), {
+            'titulo': atividade.titulo, 'visivel_desde_inscricao': 'nao',
+        })
+        atividade.refresh_from_db()
+        self.assertFalse(atividade.visivel_desde_inscricao)
+        pagina = self.client.get(reverse('trilhas:detalhe', args=[self.trilha_x.pk]))
+        self.assertContains(pagina, 'Oculta até a liberação')
+
+    def test_a07b_empreendedor_nao_ve_atividade_oculta_antes_da_f5(self):
+        """A-07b (spec 3.6; plano, decisão 11.8): até a F5, o empreendedor não vê a oculta."""
+        self.atividade(self.trilha_x, 'Visível')
+        self.atividade(self.trilha_x, 'Escondida', visivel_desde_inscricao=False)
+        trilha = self.publicada(self.trilha_x)
+        Inscricao.objects.create(empreendimento=self.empreendimento, trilha=trilha)
+        url = reverse('trilhas:detalhe', args=[trilha.pk])
+
+        self.client.force_login(self.empreendedor)
+        pagina = self.client.get(url)
+        self.assertContains(pagina, 'Visível')
+        self.assertNotContains(pagina, 'Escondida')
+        self.assertNotContains(pagina, 'Oculta até a liberação')
+
+        for usuario in (self.prof_x, self.is_user):
+            with self.subTest(usuario=usuario.papel):
+                self.client.force_login(usuario)
+                self.assertContains(self.client.get(url), 'Escondida')
+
+    def test_a11_publicada_aceita_texto_e_ignora_validacao_visibilidade_e_prazo(self):
         """A-11 (TRL-06): com a trilha publicada, só os textos da atividade mudam."""
         trilha = self.publicada(self.trilha_x)
         atividade = trilha.atividades.get()
         resposta = self.client.post(reverse('trilhas:atividade_editar', args=[atividade.pk]), {
             'titulo': 'Título novo',
             'descricao': 'Nova descrição',
-            'tipo': AtividadeTrilha.Tipo.TAREFA,
             'obrigatoria': 'nao',
             'exige_validacao': 'nao',
+            'visivel_desde_inscricao': 'nao',
             'dias_apos_inscricao': 5,
         })
         self.assertRedirects(resposta, reverse('trilhas:detalhe', args=[trilha.pk]))
         atividade.refresh_from_db()
         self.assertEqual(atividade.titulo, 'Título novo')
-        self.assertEqual(atividade.tipo, AtividadeTrilha.Tipo.LEITURA)
         self.assertTrue(atividade.obrigatoria)
         self.assertTrue(atividade.exige_validacao)
+        self.assertTrue(atividade.visivel_desde_inscricao)
         self.assertIsNone(atividade.dias_apos_inscricao)
 
     def test_rascunho_permite_mudar_tudo(self):
@@ -649,12 +727,10 @@ class TelasDeAtividadeTests(RegrasBaseTests):
         atividade = self.atividade(self.trilha_x)
         self.client.post(reverse('trilhas:atividade_editar', args=[atividade.pk]), {
             'titulo': 'Agora é tarefa',
-            'tipo': AtividadeTrilha.Tipo.TAREFA,
             'obrigatoria': 'nao',
             'dias_apos_inscricao': 5,
         })
         atividade.refresh_from_db()
-        self.assertEqual(atividade.tipo, AtividadeTrilha.Tipo.TAREFA)
         self.assertFalse(atividade.obrigatoria)
         self.assertEqual(atividade.dias_apos_inscricao, 5)
 
@@ -696,10 +772,10 @@ class TelasDeAtividadeTests(RegrasBaseTests):
         self.assertTrue(AtividadeTrilha.objects.filter(pk=atividade.pk, arquivada_em__isnull=True).exists())
 
     def test_trilha_montada_e_publicada_pela_interface(self):
-        """T4, 'pronto quando': trilha montada do zero, com os três tipos, e publicada."""
-        self.criar(titulo='Ler', tipo=AtividadeTrilha.Tipo.LEITURA)
-        self.criar(titulo='Acessar', tipo=AtividadeTrilha.Tipo.LINK, endereco='https://www.ufsm.br/')
-        self.criar(titulo='Fazer', tipo=AtividadeTrilha.Tipo.TAREFA, dias_apos_inscricao=7)
+        """T4, 'pronto quando': trilha montada do zero e publicada."""
+        self.criar(titulo='Ler')
+        self.criar(titulo='Acessar', descricao='<p><a href="https://www.ufsm.br/">UFSM</a></p>')
+        self.criar(titulo='Fazer', dias_apos_inscricao=7)
         self.client.post(reverse('trilhas:acao', args=[self.trilha_x.pk, 'publicar']))
         self.trilha_x.refresh_from_db()
         self.assertEqual(self.trilha_x.status, Trilha.Status.PUBLICADA)
@@ -808,7 +884,7 @@ class ConfirmacaoDaISTests(RegrasBaseTests):
     def test_a18_is_altera_trilha_de_professor_so_com_confirmacao(self):
         """A-18 (TRL-07): editar, publicar, arquivar e todas as ações de atividade pedem confirmação."""
         atividade = self.atividade_x
-        tarefa = {'titulo': 'Nova', 'tipo': AtividadeTrilha.Tipo.TAREFA}
+        tarefa = {'titulo': 'Nova'}
 
         with self.subTest(acao='editar trilha'):
             self.verificar(

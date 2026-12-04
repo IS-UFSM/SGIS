@@ -219,7 +219,6 @@ class VisaoDoEmpreendedorTests(TestCase):
         atividade = AtividadeTrilha.objects.create(
             trilha=self.trilha,
             titulo='Mapear custos',
-            tipo=AtividadeTrilha.Tipo.TAREFA,
             ordem=1,
         )
 
@@ -636,7 +635,7 @@ class PreIncubacaoTests(TestCase):
         self.pre.refresh_from_db()
         if not self.pre.atividades.filter(arquivada_em__isnull=True).exists():
             regras.acrescentar_atividade(self.pre, self.is_user,
-                                         {'titulo': 'Boas-vindas', 'tipo': 'leitura'})
+                                         {'titulo': 'Boas-vindas'})
 
     def publicar_pre(self):
         regras.publicar(self.pre, self.is_user)
@@ -726,7 +725,7 @@ class PreIncubacaoTests(TestCase):
 
         # A Pré-incubação recebe atividade nova e é publicada de novo.
         regras.acrescentar_atividade(self.pre, self.is_user,
-                                     {'titulo': 'Nova leitura', 'tipo': 'leitura'})
+                                     {'titulo': 'Nova leitura'})
         self.pre_em_rascunho()
         self.publicar_pre()
 
