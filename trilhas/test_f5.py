@@ -7,6 +7,7 @@ from django.contrib import admin
 from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TestCase, TransactionTestCase
+from django.urls import reverse
 from django.utils import timezone
 
 from empreendimentos.models import Empreendimento
@@ -108,6 +109,17 @@ class CriacaoDasExecucoesTests(ExecucoesBaseTests):
             self.assertIsNone(oculta.prazo)
         self.assertFalse(HistoricoExecucao.objects.exists())  # nascer não grava histórico (plano 2.2)
 
+        # A tela (T2): a conta do empreendimento vê só as liberadas, nem o título das ocultas.
+        self.client.force_login(self.a.representante)
+        pagina = self.client.get(reverse('trilhas:detalhe', args=[self.trilha.pk]))
+        self.assertContains(pagina, 'Um')
+        self.assertContains(pagina, 'Dois')
+        self.assertNotContains(pagina, 'Três')
+        self.assertNotContains(pagina, 'Quatro')
+        # Quem é dono vê todas as atividades.
+        self.client.force_login(self.prof_x)
+        self.assertContains(self.client.get(reverse('trilhas:detalhe', args=[self.trilha.pk])), 'Quatro')
+
     def test_execucao_unica_por_inscricao_e_atividade(self):
         """3.1.1: o banco recusa uma segunda execução do mesmo par."""
         atividade = self.atividade('Um')
@@ -120,6 +132,145 @@ class CriacaoDasExecucoesTests(ExecucoesBaseTests):
         """RN-16 (plano, 2.2): execuções e histórico não aparecem no /admin/."""
         self.assertNotIn(Execucao, admin.site._registry)
         self.assertNotIn(HistoricoExecucao, admin.site._registry)
+
+
+class MarcarTests(ExecucoesBaseTests):
+    """T2: a conta do empreendimento marca como concluída (EXE-03, EXE-04, EXE-08, RN-05)."""
+
+    def setUp(self):
+        super().setUp()
+        self.com_validacao = self.atividade('Com validação')
+        self.sem_validacao = self.atividade('Sem validação', exige_validacao=False)
+        self.oculta = self.atividade('Escondida', visivel_desde_inscricao=False)
+        self.publicar()
+        self.inscricao = self.inscrever(self.a)
+        self.inscricao_b = self.inscrever(self.b)
+        self.conta_a = self.a.representante
+
+    def execucao(self, atividade, inscricao=None):
+        return (inscricao or self.inscricao).execucoes.get(atividade=atividade)
+
+    def url(self, execucao, acao=None):
+        if acao:
+            return reverse('trilhas:execucao_acao', args=[execucao.pk, acao])
+        return reverse('trilhas:execucao', args=[execucao.pk])
+
+    def marcar(self, execucao, usuario=None):
+        self.client.force_login(usuario or self.conta_a)
+        return self.client.post(self.url(execucao, 'marcar'))
+
+    def test_a04_marcar_com_validacao_fica_aguardando_e_progresso_nao_muda(self):
+        """A-04 (EXE-04, J-5): pede confirmação; depois fica Aguardando validação, com histórico.
+
+        O progresso é da T5.
+        """
+        execucao = self.execucao(self.com_validacao)
+        self.client.force_login(self.conta_a)
+        confirmacao = self.client.get(self.url(execucao, 'marcar'))
+        self.assertContains(confirmacao, 'Marcar como concluída')
+        execucao.refresh_from_db()
+        self.assertEqual(execucao.status, Execucao.Status.PENDENTE)  # o GET não muda nada
+
+        resposta = self.marcar(execucao)
+        self.assertRedirects(resposta, reverse('trilhas:detalhe', args=[self.trilha.pk]))
+        execucao.refresh_from_db()
+        self.assertEqual(execucao.status, Execucao.Status.AGUARDANDO)
+        linha = execucao.historico.get()
+        self.assertEqual((linha.acao, linha.autor), (HistoricoExecucao.Acao.MARCADA, self.conta_a))
+
+    def test_a05_marcar_sem_validacao_conclui_e_progresso_sobe(self):
+        """A-05 (EXE-04, 3.3): sem validação, a marcação conclui. O progresso é da T5."""
+        execucao = self.execucao(self.sem_validacao)
+        self.marcar(execucao)
+        execucao.refresh_from_db()
+        self.assertEqual(execucao.status, Execucao.Status.CONCLUIDA)
+        self.assertEqual(execucao.historico.get().acao, HistoricoExecucao.Acao.MARCADA)
+
+    def test_a06_inscricao_pausada_sem_botao_e_marcacao_forjada_recusada(self):
+        """A-06 (EXE-04, INS-08): pausada, o empreendedor vê as atividades e não marca."""
+        execucao = self.execucao(self.com_validacao)
+        regras.alterar_status(self.inscricao, self.is_user, 'pausar')
+        self.client.force_login(self.conta_a)
+        pagina = self.client.get(reverse('trilhas:detalhe', args=[self.trilha.pk]))
+        self.assertContains(pagina, 'Com validação')
+        self.assertContains(pagina, 'está pausada')
+        self.assertNotContains(pagina, self.url(execucao, 'marcar'))
+
+        resposta = self.marcar(execucao)
+        self.assertRedirects(resposta, self.url(execucao))
+        execucao.refresh_from_db()
+        self.assertEqual(execucao.status, Execucao.Status.PENDENTE)
+        self.assertFalse(execucao.historico.exists())
+
+    def test_a07_execucao_oculta_por_endereco_direto_da_404_sem_titulo(self):
+        """A-07 (EXE-12, J-9): para o empreendimento, a execução oculta não existe."""
+        execucao = self.execucao(self.oculta)
+        self.client.force_login(self.conta_a)
+        for metodo, url in (
+            ('get', self.url(execucao)),
+            ('get', self.url(execucao, 'marcar')),
+            ('post', self.url(execucao, 'marcar')),
+        ):
+            with self.subTest(metodo=metodo, url=url):
+                resposta = getattr(self.client, metodo)(url)
+                self.assertEqual(resposta.status_code, 404)
+                self.assertNotContains(resposta, 'Escondida', status_code=404)
+        execucao.refresh_from_db()
+        self.assertEqual(execucao.status, Execucao.Status.PENDENTE)
+
+    def test_a08_so_a_conta_do_empreendimento_marca(self):
+        """A-08 (RN-05): a IS, o professor dono e a conta de B recebem 403; nada muda."""
+        execucao = self.execucao(self.com_validacao)
+        admin_user = criar_usuario('admin@ufsm.br', Usuario.Papel.ADMIN)
+        for usuario in (self.is_user, self.prof_x, self.b.representante, admin_user):
+            with self.subTest(usuario=usuario.email):
+                self.assertEqual(self.marcar(execucao, usuario).status_code, 403)
+                self.assertEqual(self.client.get(self.url(execucao, 'marcar')).status_code, 403)
+        execucao.refresh_from_db()
+        self.assertEqual(execucao.status, Execucao.Status.PENDENTE)
+        self.assertFalse(execucao.historico.exists())
+
+        # Ver a execução: a conta de B e o admin não veem; a IS e o dono, sim (spec 3.9).
+        for usuario, esperado in (
+            (self.b.representante, 403), (admin_user, 403), (self.is_user, 200), (self.prof_x, 200),
+        ):
+            with self.subTest(ver=usuario.email):
+                self.client.force_login(usuario)
+                self.assertEqual(self.client.get(self.url(execucao)).status_code, esperado)
+
+    def test_marcar_duas_vezes_grava_uma_linha(self):
+        """Plano 4.2: o segundo envio é recusado pelo status; o histórico tem uma linha só."""
+        execucao = self.execucao(self.com_validacao)
+        self.marcar(execucao)
+        self.marcar(execucao)
+        execucao.refresh_from_db()
+        self.assertEqual(execucao.status, Execucao.Status.AGUARDANDO)
+        self.assertEqual(execucao.historico.count(), 1)
+
+    def test_a27_execucao_de_atividade_arquivada_nao_muda(self):
+        """A-27 (3.1.6, decisão 7.8): marcar a execução de atividade arquivada é recusado.
+
+        As tarefas T3, T7 e T9 acrescentam validar, devolver, reabrir e liberar.
+        """
+        execucao = self.execucao(self.com_validacao)
+        regras.arquivar_atividade(self.com_validacao, self.prof_x)
+        self.marcar(execucao)
+        execucao.refresh_from_db()
+        self.assertEqual(execucao.status, Execucao.Status.PENDENTE)
+        self.assertFalse(execucao.historico.exists())
+        # Sai também da lista do empreendedor (3.1.6).
+        pagina = self.client.get(reverse('trilhas:detalhe', args=[self.trilha.pk]))
+        self.assertNotContains(pagina, 'Com validação')
+
+    def test_detalhe_mostra_botao_so_para_o_que_pode_marcar(self):
+        """Spec 3.8.1: o botão aparece nas pendentes; não na que já aguarda validação."""
+        pendente = self.execucao(self.sem_validacao)
+        aguardando = self.execucao(self.com_validacao)
+        self.marcar(aguardando)
+        pagina = self.client.get(reverse('trilhas:detalhe', args=[self.trilha.pk]))
+        self.assertContains(pagina, self.url(pendente, 'marcar'))
+        self.assertNotContains(pagina, self.url(aguardando, 'marcar'))
+        self.assertContains(pagina, 'Aguardando validação')
 
 
 class PrazoTests(ExecucoesBaseTests):

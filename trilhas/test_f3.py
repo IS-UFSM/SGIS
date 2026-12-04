@@ -683,25 +683,6 @@ class TelasDeAtividadeTests(RegrasBaseTests):
         pagina = self.client.get(reverse('trilhas:detalhe', args=[self.trilha_x.pk]))
         self.assertContains(pagina, 'Oculta até a liberação')
 
-    def test_a07b_empreendedor_nao_ve_atividade_oculta_antes_da_f5(self):
-        """A-07b (spec 3.6; plano, decisão 11.8): até a F5, o empreendedor não vê a oculta."""
-        self.atividade(self.trilha_x, 'Visível')
-        self.atividade(self.trilha_x, 'Escondida', visivel_desde_inscricao=False)
-        trilha = self.publicada(self.trilha_x)
-        Inscricao.objects.create(empreendimento=self.empreendimento, trilha=trilha)
-        url = reverse('trilhas:detalhe', args=[trilha.pk])
-
-        self.client.force_login(self.empreendedor)
-        pagina = self.client.get(url)
-        self.assertContains(pagina, 'Visível')
-        self.assertNotContains(pagina, 'Escondida')
-        self.assertNotContains(pagina, 'Oculta até a liberação')
-
-        for usuario in (self.prof_x, self.is_user):
-            with self.subTest(usuario=usuario.papel):
-                self.client.force_login(usuario)
-                self.assertContains(self.client.get(url), 'Escondida')
-
     def test_a11_publicada_aceita_texto_e_ignora_validacao_visibilidade_e_prazo(self):
         """A-11 (TRL-06): com a trilha publicada, só os textos da atividade mudam."""
         trilha = self.publicada(self.trilha_x)
