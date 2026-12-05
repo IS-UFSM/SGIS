@@ -10,7 +10,7 @@ from datetime import timedelta
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import OuterRef, Q, Subquery
+from django.db.models import F, OuterRef, Q, Subquery
 from django.http import Http404
 from django.utils import timezone
 
@@ -269,4 +269,29 @@ def execucoes_da_inscricao_para_o_empreendimento(inscricao):
             _ultima(HistoricoExecucao.Acao.DEVOLVIDA).values('texto')[:1],
         ))
         .select_related('atividade', 'inscricao')
+    )
+
+
+# Filtro de "Minhas atividades" (spec 3.8.2) -> condição.
+FILTROS_ATIVIDADES = {
+    'pendentes': lambda: Q(status=Execucao.Status.PENDENTE),
+    'devolvidas': lambda: Q(status=Execucao.Status.DEVOLVIDA),
+    'concluidas': lambda: Q(status=Execucao.Status.CONCLUIDA),
+    'atrasadas': filtro_atrasadas,
+}
+
+
+def minhas_atividades(usuario, filtro=''):
+    """EXE-10 (spec 3.8.2): as execuções liberadas, de atividades não arquivadas, das
+    inscrições ativas e pausadas do empreendimento, por prazo (sem prazo por último)."""
+    execucoes = consideradas(Execucao.objects).filter(
+        inscricao__empreendimento__representante=usuario,
+        inscricao__status__in=regras.STATUS_EM_ANDAMENTO,
+    )
+    if filtro in FILTROS_ATIVIDADES:
+        execucoes = execucoes.filter(FILTROS_ATIVIDADES[filtro]())
+    return (
+        execucoes
+        .select_related('atividade', 'inscricao__trilha')
+        .order_by(F('prazo').asc(nulls_last=True), 'inscricao__trilha__titulo', 'atividade__ordem', 'pk')
     )
