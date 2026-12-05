@@ -9,7 +9,7 @@ from empreendimentos.models import Empreendimento
 from usuarios.decorators import papel_requerido
 from usuarios.models import Usuario
 
-from . import regras
+from . import regras, regras_execucao
 from .forms import (
     AtividadeForm,
     AtividadeTextoForm,
@@ -18,7 +18,7 @@ from .forms import (
     InscricaoLoteForm,
     TrilhaForm,
 )
-from .models import AtividadeTrilha, Inscricao, Trilha
+from .models import AtividadeTrilha, Execucao, Inscricao, Trilha
 from .regras import RegraViolada
 
 
@@ -57,17 +57,32 @@ def detalhe_trilha_view(request, pk):
     if not regras.pode_ver(request.user, trilha):
         raise PermissionDenied
 
-    atividades = trilha.atividades.all()
+    contexto_empreendedor = {}
     if request.user.papel == Usuario.Papel.EMPREENDEDOR:
-        # Decisão 11.8 do plano: até a F5 (EXE-12), a atividade oculta não aparece para
-        # o empreendedor, porque ainda não há como liberá-la.
-        atividades = atividades.filter(visivel_desde_inscricao=True)
-    atividades = list(atividades)
+        # F5 (spec 3.8.1, plano 6): o empreendedor vê as execuções liberadas da inscrição
+        # dele, em vez das atividades. Substitui o filtro da decisão 11.8 do plano da F3.
+        atividades = []
+        inscricao = regras_execucao.inscricao_do_empreendedor(request.user, trilha)
+        execucoes = (
+            regras_execucao.execucoes_da_inscricao_para_o_empreendimento(inscricao)
+            if inscricao else []
+        )
+        contexto_empreendedor = {
+            'visao_empreendedor': True,
+            'inscricao': inscricao,
+            'execucoes': [
+                (execucao, 'marcar' in regras_execucao.acoes_disponiveis(execucao, request.user))
+                for execucao in execucoes
+            ],
+        }
+    else:
+        atividades = list(trilha.atividades.all())
     pode_editar = (
         regras.pode_editar(request.user, trilha)
         and trilha.status != Trilha.Status.ARQUIVADA
     )
     return render(request, 'trilhas/detalhe.html', {
+        **contexto_empreendedor,
         'trilha': trilha,
         'ativas': [a for a in atividades if a.arquivada_em is None],
         'arquivadas': [a for a in atividades if a.arquivada_em is not None],
@@ -435,4 +450,56 @@ def trilhas_inscritas_view(request):
         'inscricoes': inscricoes,
         'inscricoes_atuais': inscricoes.filter(status__in=regras.STATUS_EM_ANDAMENTO),
         'historico': inscricoes.filter(status=Inscricao.Status.CONCLUIDA),
+    })
+
+
+# F5 · Execuções (specs/F5-execucao/spec.md, 3.3 e 3.8; plano, seção 6)
+
+def _execucao(pk):
+    return get_object_or_404(
+        Execucao.objects.select_related(
+            'atividade', 'inscricao__empreendimento', 'inscricao__trilha__usuario_criador',
+        ),
+        pk=pk,
+    )
+
+
+# Ação -> (rótulo do botão, mensagem de sucesso). Nesta tarefa, só marcar (T2).
+ACOES_EXECUCAO = {
+    'marcar': ('Marcar como concluída', 'Atividade marcada como concluída.'),
+}
+
+
+@login_required
+def execucao_view(request, pk):
+    """Spec 3.8.5: atividade, status, prazo e histórico da execução, para quem a vê."""
+    execucao = _execucao(pk)
+    regras_execucao.exigir_visao(request.user, execucao)
+    return render(request, 'trilhas/execucao.html', {
+        'execucao': execucao,
+        'historico': execucao.historico.select_related('autor'),
+        'acoes': [
+            (acao, ACOES_EXECUCAO[acao][0])
+            for acao in regras_execucao.acoes_disponiveis(execucao, request.user)
+        ],
+    })
+
+
+@login_required
+def execucao_acao_view(request, pk, acao):
+    """EXE-04 (A-04 a A-08): GET mostra a confirmação; POST executa a ação."""
+    execucao = _execucao(pk)
+    rotulo, sucesso = ACOES_EXECUCAO[acao]
+    try:
+        regras_execucao.verificar(execucao, request.user, acao)
+        if request.method == 'POST':
+            regras_execucao.executar(execucao, request.user, acao)
+    except RegraViolada as erro:
+        messages.error(request, str(erro))
+        return redirect('trilhas:execucao', pk=execucao.pk)
+    if request.method == 'POST':
+        messages.success(request, sucesso)
+        return redirect('trilhas:detalhe', pk=execucao.inscricao.trilha_id)
+    return render(request, 'trilhas/execucao_acao.html', {
+        'execucao': execucao, 'acao': acao, 'rotulo': rotulo,
     })
