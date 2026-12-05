@@ -510,6 +510,7 @@ TRANSICOES_INSCRICAO = {
 ACOES_COM_MOTIVO = ('pausar', 'cancelar')  # tabela de 3.5
 
 
+@transaction.atomic
 def alterar_status(inscricao, usuario, acao, motivo=''):
     """INS-06 (spec 3.5): só a IS muda o status; concluída e cancelada não voltam (A-14, A-15).
 
@@ -527,8 +528,12 @@ def alterar_status(inscricao, usuario, acao, motivo=''):
             'A inscrição numa trilha de etapa só é concluída ao avançar a etapa.'
         )
 
+    agora = timezone.now()
+    if acao == 'reativar' and inscricao.pausado_em:
+        # F5 (spec 3.7.4; plano 4.3): o prazo em dias é adiado pelos dias da pausa.
+        regras_execucao.adiar_prazos(inscricao, inscricao.pausado_em, agora)
     inscricao.status = destino
-    setattr(inscricao, campo_data, timezone.now())
+    setattr(inscricao, campo_data, agora)
     campos = ['status', campo_data]
     motivo = motivo.strip()
     if acao in ACOES_COM_MOTIVO and motivo:

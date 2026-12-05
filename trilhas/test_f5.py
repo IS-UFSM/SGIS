@@ -491,6 +491,122 @@ class PrazoTests(ExecucoesBaseTests):
         self.assertEqual(calcular_prazo(atividade, no_dia(1)), date(2026, 12, 3))
 
 
+class AtrasoEPausaTests(ExecucoesBaseTests):
+    """T4: atrasada é calculada, e a reativação adia o prazo em dias (EXE-02, RN-07, INS-08)."""
+
+    def setUp(self):
+        super().setUp()
+        with mock.patch('django.utils.timezone.now', return_value=no_dia(1)):
+            self.em_dias = self.atividade('Em dias', dias_apos_inscricao=10)
+            self.fixa = self.atividade('Fixa', prazo_fixo=date(2026, 12, 10))
+            self.publicar()
+            self.inscricao = self.inscrever(self.a)
+
+    def execucao(self, atividade):
+        return self.inscricao.execucoes.select_related('inscricao').get(atividade=atividade)
+
+    def no(self, dia):
+        return mock.patch('django.utils.timezone.now', return_value=no_dia(dia))
+
+    def atrasadas_pelo_filtro(self):
+        return set(Execucao.objects.filter(regras_execucao.filtro_atrasadas()))
+
+    def test_a20_atrasada_calculada_e_some_ao_concluir(self):
+        """A-20 (EXE-03, RN-07): prazo vencido aparece atrasada; concluída deixa de estar."""
+        execucao = self.execucao(self.em_dias)  # prazo no dia 11
+        with self.no(11):
+            self.assertFalse(execucao.atrasada)  # o dia do prazo ainda está em dia (plano 4.4)
+        with self.no(12):
+            self.assertTrue(execucao.atrasada)
+            self.client.force_login(self.a.representante)
+            pagina = self.client.get(reverse('trilhas:detalhe', args=[self.trilha.pk]))
+            self.assertContains(pagina, 'Atrasada')
+            self.assertContains(self.client.get(reverse('trilhas:execucao', args=[execucao.pk])), 'Atrasada')
+            Execucao.objects.filter(pk=execucao.pk).update(status=Execucao.Status.CONCLUIDA)
+            self.assertFalse(self.execucao(self.em_dias).atrasada)
+        self.assertNotIn('atrasada', [campo.name for campo in Execucao._meta.get_fields()])
+
+    def test_a20_propriedade_e_filtro_de_atraso_concordam(self):
+        """A-20 (plano 4.4): a propriedade e o `Q` dizem a mesma coisa, em vários dias e status."""
+        oculta = self.atividade('Oculta', visivel_desde_inscricao=False, dias_apos_inscricao=1)
+        sem_prazo = self.atividade('Sem prazo')
+        aguardando = self.execucao(self.fixa)
+        Execucao.objects.filter(pk=aguardando.pk).update(status=Execucao.Status.AGUARDANDO)
+        for dia in (5, 11, 12, 20):
+            for pausada in (False, True):
+                with self.subTest(dia=dia, pausada=pausada), self.no(dia):
+                    Inscricao.objects.filter(pk=self.inscricao.pk).update(
+                        status=Inscricao.Status.PAUSADA if pausada else Inscricao.Status.ATIVA,
+                    )
+                    pela_propriedade = {
+                        e for e in Execucao.objects.select_related('inscricao') if e.atrasada
+                    }
+                    self.assertEqual(pela_propriedade, self.atrasadas_pelo_filtro())
+                    if dia == 20 and not pausada:
+                        self.assertEqual(
+                            {e.atividade for e in pela_propriedade}, {self.em_dias, self.fixa},
+                        )
+        self.assertTrue(oculta.execucoes.exists() and sem_prazo.execucoes.exists())
+
+    def test_a21_reativar_adia_prazo_em_dias_e_soma_pausas(self):
+        """A-21 (INS-08, F4 A-18b): 5 dias de pausa adiam 5 dias; pausas de 3 e 4 somam 7."""
+        with self.no(2):
+            regras.alterar_status(self.inscricao, self.is_user, 'pausar')
+        with self.no(7):
+            regras.alterar_status(self.inscricao, self.is_user, 'reativar')
+        execucao = self.execucao(self.em_dias)
+        self.assertEqual(execucao.prazo, date(2026, 12, 16))  # dia 11 + 5
+        self.assertEqual(execucao.dias_adiados, 5)
+
+        outra = self.inscrever(self.b)  # inscrita no dia de hoje real; só conta o adiamento
+        prazo_inicial = outra.execucoes.get(atividade=self.em_dias).prazo
+        for inicio, fim in ((10, 13), (15, 19)):
+            with self.no(inicio):
+                regras.alterar_status(outra, self.is_user, 'pausar')
+            with self.no(fim):
+                regras.alterar_status(outra, self.is_user, 'reativar')
+        execucao_b = outra.execucoes.get(atividade=self.em_dias)
+        self.assertEqual(execucao_b.prazo, prazo_inicial + timedelta(days=7))
+        self.assertEqual(execucao_b.dias_adiados, 7)
+
+    def test_a21_pausada_nao_fica_atrasada(self):
+        """A-21 (INS-08): durante a pausa, nada fica atrasado."""
+        with self.no(5):
+            regras.alterar_status(self.inscricao, self.is_user, 'pausar')
+        with self.no(30):
+            self.assertFalse(self.execucao(self.em_dias).atrasada)
+            self.assertFalse(self.execucao(self.fixa).atrasada)
+            self.assertEqual(self.atrasadas_pelo_filtro(), set())
+
+    def test_a21b_prazo_fixo_nao_e_adiado(self):
+        """A-21b (3.7.5, decisão 7.2): prazo fixo no dia 10, pausa do dia 5 ao 12. O prazo
+        continua no dia 10; na pausa não aparece atrasada; depois de reativar, aparece."""
+        with self.no(5):
+            regras.alterar_status(self.inscricao, self.is_user, 'pausar')
+        with self.no(11):
+            self.assertFalse(self.execucao(self.fixa).atrasada)
+        with self.no(12):
+            regras.alterar_status(self.inscricao, self.is_user, 'reativar')
+            fixa = self.execucao(self.fixa)
+            self.assertEqual(fixa.prazo, date(2026, 12, 10))
+            self.assertEqual(fixa.dias_adiados, 0)
+            self.assertTrue(fixa.atrasada)
+
+    def test_concluida_nao_e_adiada_e_mesmo_dia_adia_zero(self):
+        """Plano 4.3: só as não concluídas são adiadas; pausar e reativar no mesmo dia adia 0."""
+        Execucao.objects.filter(inscricao=self.inscricao, atividade=self.em_dias).update(
+            status=Execucao.Status.CONCLUIDA,
+        )
+        with self.no(3):
+            regras.alterar_status(self.inscricao, self.is_user, 'pausar')
+            regras.alterar_status(self.inscricao, self.is_user, 'reativar')
+        with self.no(4):
+            regras.alterar_status(self.inscricao, self.is_user, 'pausar')
+        with self.no(9):
+            regras.alterar_status(self.inscricao, self.is_user, 'reativar')
+        self.assertEqual(self.execucao(self.em_dias).prazo, date(2026, 12, 11))
+
+
 class CaminhosDeInscricaoTests(ExecucoesBaseTests):
     """EXE-01: todos os caminhos em que uma inscrição nasce criam as execuções (plano, 4.1)."""
 

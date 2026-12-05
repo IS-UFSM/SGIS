@@ -70,6 +70,40 @@ def calcular_prazo(atividade, disponivel_em):
     return None
 
 
+def filtro_atrasadas(hoje=None):
+    """RN-07 (spec 3.2; plano 4.4): o `Q` das execuções atrasadas, para listas, F6 e F9.
+
+    Diz o mesmo que a propriedade `Execucao.atrasada`.
+    """
+    hoje = hoje or timezone.localdate()
+    return (
+        Q(liberada_em__isnull=False, prazo__isnull=False, prazo__lt=hoje)
+        & ~Q(status=Execucao.Status.CONCLUIDA)
+        & ~Q(inscricao__status=Inscricao.Status.PAUSADA)
+    )
+
+
+def adiar_prazos(inscricao, pausada_em, reativada_em):
+    """INS-08 e EXE-02 (spec 3.7.4 e 3.7.5): adia o prazo em dias das execuções liberadas
+    e não concluídas pelos dias de calendário da pausa (pausar e reativar no mesmo dia adia
+    0; plano 4.3). O prazo fixo não é adiado (decisão 7.2). Várias pausas se somam em
+    `dias_adiados` (plano 2.1)."""
+    dias = (timezone.localdate(reativada_em) - timezone.localdate(pausada_em)).days
+    if dias <= 0:
+        return
+    execucoes = list(
+        inscricao.execucoes
+        .filter(liberada_em__isnull=False, prazo__isnull=False,
+                atividade__prazo_fixo__isnull=True,
+                atividade__dias_apos_inscricao__isnull=False)
+        .exclude(status=Execucao.Status.CONCLUIDA)
+    )
+    for execucao in execucoes:
+        execucao.prazo += timedelta(days=dias)
+        execucao.dias_adiados += dias
+    Execucao.objects.bulk_update(execucoes, ['prazo', 'dias_adiados'])
+
+
 # Quem é quem
 
 def e_conta_do_empreendimento(usuario, execucao):
@@ -234,5 +268,5 @@ def execucoes_da_inscricao_para_o_empreendimento(inscricao):
         .annotate(ultima_devolucao=Subquery(
             _ultima(HistoricoExecucao.Acao.DEVOLVIDA).values('texto')[:1],
         ))
-        .select_related('atividade')
+        .select_related('atividade', 'inscricao')
     )
