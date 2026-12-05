@@ -218,3 +218,20 @@ class ComentarioExecucaoForm(forms.Form):
         if texto_vazio(texto):
             raise forms.ValidationError('Escreva o texto.', code='vazio')
         return texto
+
+
+class FiltroAtividadesForm(forms.Form):
+    """EXE-10 (spec 3.8.2): o filtro de "Minhas atividades", por GET."""
+
+    filtro = forms.ChoiceField(
+        label='Mostrar',
+        required=False,
+        choices=[
+            ('', 'Todas'),
+            ('pendentes', 'Pendentes'),
+            ('devolvidas', 'Devolvidas'),
+            ('concluidas', 'Concluídas'),
+            ('atrasadas', 'Atrasadas'),
+        ],
+        widget=forms.Select(attrs={'class': CLASSES_INPUT}),
+    )

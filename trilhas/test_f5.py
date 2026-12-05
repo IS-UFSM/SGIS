@@ -607,6 +607,74 @@ class AtrasoEPausaTests(ExecucoesBaseTests):
         self.assertEqual(self.execucao(self.em_dias).prazo, date(2026, 12, 11))
 
 
+class MinhasAtividadesTests(ExecucoesBaseTests):
+    """T6: a conta do empreendimento vê as suas atividades liberadas, com filtros (EXE-10)."""
+
+    def setUp(self):
+        super().setUp()
+        self.url = reverse('trilhas:minhas_atividades')
+        # Datas relativas ao dia real: o relógio falso nas requisições derruba a sessão.
+        hoje = timezone.localdate()
+        self.vence_dia_5 = self.atividade('Vence dia 5', prazo_fixo=hoje - timedelta(days=5))
+        self.vence_dia_3 = self.atividade('Vence dia 3', prazo_fixo=hoje - timedelta(days=7))
+        self.sem_prazo = self.atividade('Sem prazo')
+        self.futura = self.atividade('Vence no ano que vem', prazo_fixo=hoje + timedelta(days=200))
+        self.oculta = self.atividade('Ainda escondida', visivel_desde_inscricao=False, prazo_fixo=hoje - timedelta(days=9))
+        self.publicar()
+        self.outra = Trilha.objects.create(titulo='Outra', usuario_criador=self.prof_x)
+        self.da_outra = self.atividade('Da outra trilha', trilha=self.outra, prazo_fixo=hoje - timedelta(days=6))
+        self.publicar(self.outra)
+        self.inscricao = self.inscrever(self.a)
+        self.inscrever(self.a, self.outra)
+        self.inscrever(self.b)  # as de B nunca aparecem para A
+        self.client.force_login(self.a.representante)
+
+    def titulos(self, filtro=''):
+        resposta = self.client.get(self.url, {'filtro': filtro} if filtro else {})
+        self.assertEqual(resposta.status_code, 200)
+        return [e.atividade.titulo for e in resposta.context['pagina']]
+
+    def test_a25_minhas_atividades_filtra_atrasadas_ordena_e_isola(self):
+        """A-25 (EXE-10): Atrasadas mostra só as liberadas e atrasadas de A, por prazo; nada de B."""
+        self.assertEqual(self.titulos('atrasadas'), ['Vence dia 3', 'Da outra trilha', 'Vence dia 5'])
+        todas = self.titulos()
+        self.assertEqual(todas[-1], 'Sem prazo')  # sem prazo por último
+        self.assertNotIn('Ainda escondida', todas)
+        self.assertEqual(len(todas), 5)  # nenhuma execução de B
+        pagina = self.client.get(self.url)
+        self.assertNotContains(pagina, 'Ainda escondida')
+
+    def test_filtros_por_status_e_inscricoes_em_andamento(self):
+        """EXE-10 (spec 3.8.2): Pendentes, Devolvidas, Concluídas; inscrição encerrada sai."""
+        Execucao.objects.filter(inscricao=self.inscricao, atividade=self.vence_dia_5).update(
+            status=Execucao.Status.DEVOLVIDA,
+        )
+        Execucao.objects.filter(inscricao=self.inscricao, atividade=self.futura).update(
+            status=Execucao.Status.CONCLUIDA,
+        )
+        self.assertEqual(self.titulos('devolvidas'), ['Vence dia 5'])
+        self.assertEqual(self.titulos('concluidas'), ['Vence no ano que vem'])
+        self.assertNotIn('Vence dia 5', self.titulos('pendentes'))
+
+        regras.alterar_status(self.inscricao, self.is_user, 'pausar')  # pausada continua na lista
+        self.assertIn('Vence dia 3', self.titulos())
+        regras.alterar_status(self.inscricao, self.is_user, 'cancelar')
+        self.assertEqual(self.titulos(), ['Da outra trilha'])
+
+    def test_atividade_arquivada_sai_da_lista(self):
+        """3.1.6 e decisão 7.4: a execução de atividade arquivada sai de "Minhas atividades"."""
+        regras.arquivar_atividade(self.vence_dia_3, self.prof_x)
+        self.assertNotIn('Vence dia 3', self.titulos())
+
+    def test_rotas_da_f5_negam_admin_e_papeis_errados(self):
+        """Art. 6.3: "Minhas atividades" é só da conta do empreendimento (a parte da T6)."""
+        admin_user = criar_usuario('admin@ufsm.br', Usuario.Papel.ADMIN)
+        for usuario in (self.is_user, self.prof_x, admin_user):
+            with self.subTest(usuario=usuario.email):
+                self.client.force_login(usuario)
+                self.assertEqual(self.client.get(self.url).status_code, 403)
+
+
 class CaminhosDeInscricaoTests(ExecucoesBaseTests):
     """EXE-01: todos os caminhos em que uma inscrição nasce criam as execuções (plano, 4.1)."""
 

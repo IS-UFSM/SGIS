@@ -15,6 +15,7 @@ from .forms import (
     AtividadeForm,
     AtividadeTextoForm,
     ComentarioExecucaoForm,
+    FiltroAtividadesForm,
     DefinirEtapaForm,
     InscricaoForm,
     InscricaoLoteForm,
@@ -521,3 +522,16 @@ def fila_validacao_view(request):
         request.GET.get('pagina'),
     )
     return render(request, 'trilhas/fila_validacao.html', {'pagina': pagina})
+
+
+@papel_requerido(Usuario.Papel.EMPREENDEDOR)
+def minhas_atividades_view(request):
+    """EXE-10 (A-25): as atividades liberadas do empreendimento, com filtro e paginadas."""
+    form = FiltroAtividadesForm(request.GET or None)
+    filtro = form.cleaned_data['filtro'] if form.is_valid() else ''
+    pagina = Paginator(regras_execucao.minhas_atividades(request.user, filtro), 20).get_page(
+        request.GET.get('pagina'),
+    )
+    return render(request, 'trilhas/minhas_atividades.html', {
+        'form': form, 'filtro': filtro, 'pagina': pagina,
+    })

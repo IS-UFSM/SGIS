@@ -38,6 +38,9 @@
         <a href="{% url 'trilhas:inscritas' %}" class="text-sm font-medium text-slate-600 hover:text-brand transition duration-150">
           Minhas trilhas
         </a>
+        <a href="{% url 'trilhas:minhas_atividades' %}" class="text-sm font-medium text-slate-600 hover:text-brand transition duration-150">
+          Minhas atividades
+        </a>
         {% if user.empreendimento %}
           <a href="{% url 'empreendimentos:perfil' user.empreendimento.pk %}" class="text-sm font-medium text-slate-600 hover:text-brand transition duration-150">
             Meu empreendimento
