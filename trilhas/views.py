@@ -1,6 +1,7 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
@@ -13,6 +14,7 @@ from . import regras, regras_execucao
 from .forms import (
     AtividadeForm,
     AtividadeTextoForm,
+    ComentarioExecucaoForm,
     DefinirEtapaForm,
     InscricaoForm,
     InscricaoLoteForm,
@@ -464,9 +466,11 @@ def _execucao(pk):
     )
 
 
-# Ação -> (rótulo do botão, mensagem de sucesso). Nesta tarefa, só marcar (T2).
+# Ação -> (rótulo do botão, mensagem de sucesso, rótulo do texto ou None, para onde volta).
 ACOES_EXECUCAO = {
-    'marcar': ('Marcar como concluída', 'Atividade marcada como concluída.'),
+    'marcar': ('Marcar como concluída', 'Atividade marcada como concluída.', None, 'trilha'),
+    'validar': ('Validar', 'Atividade validada.', None, 'fila'),
+    'devolver': ('Devolver', 'Atividade devolvida ao empreendimento.', 'Comentário', 'fila'),
 }
 
 
@@ -487,19 +491,33 @@ def execucao_view(request, pk):
 
 @login_required
 def execucao_acao_view(request, pk, acao):
-    """EXE-04 (A-04 a A-08): GET mostra a confirmação; POST executa a ação."""
+    """EXE-04, EXE-06 (A-04 a A-13): GET mostra a confirmação ou o form; POST executa."""
     execucao = _execucao(pk)
-    rotulo, sucesso = ACOES_EXECUCAO[acao]
+    rotulo, sucesso, rotulo_texto, volta = ACOES_EXECUCAO[acao]
+    form = None
+    if rotulo_texto:
+        form = ComentarioExecucaoForm(request.POST or None, rotulo=rotulo_texto)
     try:
         regras_execucao.verificar(execucao, request.user, acao)
-        if request.method == 'POST':
-            regras_execucao.executar(execucao, request.user, acao)
+        if request.method == 'POST' and (form is None or form.is_valid()):
+            texto = form.cleaned_data['texto'] if form else ''
+            regras_execucao.executar(execucao, request.user, acao, texto)
+            messages.success(request, sucesso)
+            if volta == 'fila':
+                return redirect('trilhas:fila_validacao')
+            return redirect('trilhas:detalhe', pk=execucao.inscricao.trilha_id)
     except RegraViolada as erro:
         messages.error(request, str(erro))
         return redirect('trilhas:execucao', pk=execucao.pk)
-    if request.method == 'POST':
-        messages.success(request, sucesso)
-        return redirect('trilhas:detalhe', pk=execucao.inscricao.trilha_id)
     return render(request, 'trilhas/execucao_acao.html', {
-        'execucao': execucao, 'acao': acao, 'rotulo': rotulo,
+        'execucao': execucao, 'acao': acao, 'rotulo': rotulo, 'form': form,
     })
+
+
+@papel_requerido(Usuario.Papel.PROFESSOR, Usuario.Papel.IS)
+def fila_validacao_view(request):
+    """EXE-11 (A-26): as execuções aguardando validação nas trilhas do dono, paginadas."""
+    pagina = Paginator(regras_execucao.fila_validacao(request.user), 20).get_page(
+        request.GET.get('pagina'),
+    )
+    return render(request, 'trilhas/fila_validacao.html', {'pagina': pagina})

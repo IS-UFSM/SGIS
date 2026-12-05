@@ -10,14 +10,16 @@ from datetime import timedelta
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.db.models import OuterRef, Q, Subquery
 from django.http import Http404
 from django.utils import timezone
 
 from sgis.excecoes import RegraViolada
+from sgis.texto import limpar_html, texto_vazio
 from usuarios.models import Usuario
 
 from . import regras
-from .models import Execucao, HistoricoExecucao, Inscricao
+from .models import Execucao, HistoricoExecucao, Inscricao, Trilha
 
 EMPREENDIMENTO = 'empreendimento'
 DONO = 'dono'
@@ -32,11 +34,27 @@ TRANSICOES_EXECUCAO = {
         {Inscricao.Status.ATIVA},
         False,
     ),
+    'validar': (
+        {Execucao.Status.AGUARDANDO},
+        Execucao.Status.CONCLUIDA,
+        DONO,
+        {Inscricao.Status.ATIVA, Inscricao.Status.PAUSADA},  # 3.3.3
+        False,
+    ),
+    'devolver': (
+        {Execucao.Status.AGUARDANDO},
+        Execucao.Status.DEVOLVIDA,
+        DONO,
+        {Inscricao.Status.ATIVA, Inscricao.Status.PAUSADA},
+        True,  # comentário obrigatório (EXE-06)
+    ),
 }
 
 # Linha do histórico gravada por cada ação (3.4).
 ACAO_HISTORICO = {
     'marcar': HistoricoExecucao.Acao.MARCADA,
+    'validar': HistoricoExecucao.Acao.VALIDADA,
+    'devolver': HistoricoExecucao.Acao.DEVOLVIDA,
 }
 
 
@@ -129,7 +147,10 @@ def executar(execucao, usuario, acao, texto=''):
         .get(pk=execucao.pk)
     )
     verificar(execucao, usuario, acao)
-    _, destino, _, _, _ = TRANSICOES_EXECUCAO[acao]
+    _, destino, _, _, exige_texto = TRANSICOES_EXECUCAO[acao]
+    texto = limpar_html(texto) if exige_texto else ''  # RN-19: limpo antes de gravar
+    if exige_texto and texto_vazio(texto):
+        raise RegraViolada('Escreva o comentário.')  # A-10
     if acao == 'marcar' and not execucao.atividade.exige_validacao:
         destino = Execucao.Status.CONCLUIDA  # 3.3, A-05
     execucao.status = destino
@@ -138,6 +159,48 @@ def executar(execucao, usuario, acao, texto=''):
         execucao=execucao, acao=ACAO_HISTORICO[acao], autor=usuario, texto=texto,
     )
     return execucao
+
+
+# Consultas (plano, 4.5)
+
+def consideradas(execucoes):
+    """3.1.6 e 3.5.2: só as liberadas, de atividades não arquivadas."""
+    return execucoes.filter(liberada_em__isnull=False, atividade__arquivada_em__isnull=True)
+
+
+def trilhas_do_dono(usuario):
+    """RN-04: as trilhas de que o usuário é dono, no mesmo critério de `regras.e_dono`."""
+    if not usuario.is_authenticated:
+        return Trilha.objects.none()
+    dono = Q(etapa='', usuario_criador=usuario)
+    if regras.e_is(usuario):
+        dono |= ~Q(etapa='')
+    return Trilha.objects.filter(dono)
+
+
+def _ultima(acao):
+    return (
+        HistoricoExecucao.objects
+        .filter(execucao=OuterRef('pk'), acao=acao)
+        .order_by('-em', '-id')
+    )
+
+
+def fila_validacao(usuario):
+    """EXE-11 (spec 3.8.3): aguardando validação nas trilhas do dono, da marcação mais
+    antiga para a mais nova. Só inscrições ativas ou pausadas, as únicas em que se valida
+    (3.3.3). A data da marcação vem do histórico, sem campo novo (plano 4.5)."""
+    return (
+        consideradas(Execucao.objects)
+        .filter(
+            status=Execucao.Status.AGUARDANDO,
+            inscricao__trilha__in=trilhas_do_dono(usuario),
+            inscricao__status__in=regras.STATUS_EM_ANDAMENTO,
+        )
+        .annotate(marcada_em=Subquery(_ultima(HistoricoExecucao.Acao.MARCADA).values('em')[:1]))
+        .select_related('atividade', 'inscricao__empreendimento', 'inscricao__trilha')
+        .order_by('marcada_em', 'pk')
+    )
 
 
 def acoes_disponiveis(execucao, usuario):
@@ -167,7 +230,9 @@ def inscricao_do_empreendedor(usuario, trilha):
 def execucoes_da_inscricao_para_o_empreendimento(inscricao):
     """Spec 3.8.1: as execuções liberadas de atividades não arquivadas, em ordem."""
     return (
-        inscricao.execucoes
-        .filter(liberada_em__isnull=False, atividade__arquivada_em__isnull=True)
+        consideradas(inscricao.execucoes)
+        .annotate(ultima_devolucao=Subquery(
+            _ultima(HistoricoExecucao.Acao.DEVOLVIDA).values('texto')[:1],
+        ))
         .select_related('atividade')
     )

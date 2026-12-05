@@ -1,7 +1,7 @@
 from django import forms
 
 from empreendimentos.models import Empreendimento
-from sgis.texto import TextoFormatadoField
+from sgis.texto import TextoFormatadoField, texto_vazio
 
 from . import regras
 from .models import AtividadeTrilha, Inscricao, Trilha
@@ -198,3 +198,23 @@ class DefinirEtapaForm(forms.Form):
         choices=Trilha.Etapa.choices,
         widget=forms.Select(attrs={'class': CLASSES_INPUT}),
     )
+
+
+class ComentarioExecucaoForm(forms.Form):
+    """Comentário da devolução (EXE-06) e, na T9, motivo da reabertura (TXT-01).
+
+    Só o texto: status, autor e data vêm do servidor (Art. 3.4). O form recusa o texto
+    vazio para mostrar o erro no campo; a regra recusa de novo, para o POST forjado.
+    """
+
+    texto = TextoFormatadoField(label='Comentário', required=False)
+
+    def __init__(self, *args, rotulo='Comentário', **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['texto'].label = rotulo
+
+    def clean_texto(self):
+        texto = self.cleaned_data['texto']
+        if texto_vazio(texto):
+            raise forms.ValidationError('Escreva o texto.', code='vazio')
+        return texto
