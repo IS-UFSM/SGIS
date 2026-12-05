@@ -4,11 +4,12 @@ Peça comum a todas as features (plano da F2, seção 7a). O editor (Trix) só a
 escrever; a proteção é `limpar_html`, que roda no servidor ao gravar e ao exibir.
 """
 
+import html as html_module
 import re
 
 import nh3
 from django import forms
-from django.utils.html import escape, format_html, linebreaks
+from django.utils.html import escape, format_html, linebreaks, strip_tags
 from django.utils.safestring import mark_safe
 
 # TXT-01: negrito, itálico, lista, link e parágrafo. O Trix usa `div` e `br` nos parágrafos.
@@ -73,6 +74,15 @@ class TextoFormatadoField(forms.CharField):
         if valor and not _TEM_MARCACAO.search(valor):
             valor = texto_para_html(valor)
         return limpar_html(valor)
+
+
+def texto_vazio(html):
+    """Sem texto visível depois da limpeza: só espaços, quebras e marcações vazias.
+
+    Usada para recusar comentário e motivo vazios (F5, plano 4.6) e, depois, a nota vazia (F7).
+    """
+    texto = html_module.unescape(strip_tags(limpar_html(html or '')))
+    return not texto.replace(' ', ' ').strip()
 
 
 def html_seguro(html):

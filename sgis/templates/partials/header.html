@@ -12,6 +12,9 @@
         <a href="{% url 'trilhas:minhas' %}" class="text-sm font-medium text-slate-600 hover:text-brand transition duration-150">
           Minhas trilhas
         </a>
+        <a href="{% url 'trilhas:fila_validacao' %}" class="text-sm font-medium text-slate-600 hover:text-brand transition duration-150">
+          Fila de validação
+        </a>
       {% elif user.papel == 'is' %}
         <a href="{% url 'contas' %}" class="text-sm font-medium text-slate-600 hover:text-brand transition duration-150">
           Usuários
@@ -27,6 +30,9 @@
         </a>
         <a href="{% url 'trilhas:inscricoes' %}" class="text-sm font-medium text-slate-600 hover:text-brand transition duration-150">
           Inscrições
+        </a>
+        <a href="{% url 'trilhas:fila_validacao' %}" class="text-sm font-medium text-slate-600 hover:text-brand transition duration-150">
+          Fila de validação
         </a>
       {% elif user.papel == 'empreendedor' %}
         <a href="{% url 'trilhas:inscritas' %}" class="text-sm font-medium text-slate-600 hover:text-brand transition duration-150">

@@ -11,9 +11,10 @@ from django.urls import reverse
 from django.utils import timezone
 
 from empreendimentos.models import Empreendimento
+from sgis.excecoes import RegraViolada
 from usuarios.models import Usuario
 
-from . import regras
+from . import regras, regras_execucao, urls
 from .models import AtividadeTrilha, Execucao, HistoricoExecucao, Inscricao, Trilha
 from .regras_execucao import calcular_prazo
 
@@ -134,8 +135,8 @@ class CriacaoDasExecucoesTests(ExecucoesBaseTests):
         self.assertNotIn(HistoricoExecucao, admin.site._registry)
 
 
-class MarcarTests(ExecucoesBaseTests):
-    """T2: a conta do empreendimento marca como concluída (EXE-03, EXE-04, EXE-08, RN-05)."""
+class CenarioDeExecucao(ExecucoesBaseTests):
+    """Atividades com e sem validação e uma oculta, na trilha do professor X; A e B inscritos."""
 
     def setUp(self):
         super().setUp()
@@ -158,6 +159,14 @@ class MarcarTests(ExecucoesBaseTests):
     def marcar(self, execucao, usuario=None):
         self.client.force_login(usuario or self.conta_a)
         return self.client.post(self.url(execucao, 'marcar'))
+
+    def acao(self, execucao, acao, usuario, **dados):
+        self.client.force_login(usuario)
+        return self.client.post(self.url(execucao, acao), dados)
+
+
+class MarcarTests(CenarioDeExecucao):
+    """T2: a conta do empreendimento marca como concluída (EXE-03, EXE-04, EXE-08, RN-05)."""
 
     def test_a04_marcar_com_validacao_fica_aguardando_e_progresso_nao_muda(self):
         """A-04 (EXE-04, J-5): pede confirmação; depois fica Aguardando validação, com histórico.
@@ -271,6 +280,186 @@ class MarcarTests(ExecucoesBaseTests):
         self.assertContains(pagina, self.url(pendente, 'marcar'))
         self.assertNotContains(pagina, self.url(aguardando, 'marcar'))
         self.assertContains(pagina, 'Aguardando validação')
+
+
+class ValidarDevolverTests(CenarioDeExecucao):
+    """T3: o dono valida ou devolve, com comentário (EXE-06, EXE-08, RN-04, TXT-01)."""
+
+    def aguardando(self, inscricao=None):
+        execucao = self.execucao(self.com_validacao, inscricao)
+        regras_execucao.executar(execucao, execucao.inscricao.empreendimento.representante, 'marcar')
+        execucao.refresh_from_db()
+        return execucao
+
+    def test_a10_devolver_exige_comentario_e_ciclo_ate_concluir(self):
+        """A-10 (EXE-06, J-5): sem comentário, recusa; com ele, Devolvida e A vê o comentário."""
+        execucao = self.aguardando()
+        for vazio in ('', '<p> </p>', '<div><br></div>'):
+            with self.subTest(texto=vazio):
+                resposta = self.acao(execucao, 'devolver', self.prof_x, texto=vazio)
+                self.assertEqual(resposta.status_code, 200)
+                self.assertTrue(resposta.context['form'].has_error('texto', 'vazio'))
+        with self.assertRaises(RegraViolada):  # o POST forjado também é recusado pela regra
+            regras_execucao.executar(execucao, self.prof_x, 'devolver', '<p>&nbsp;</p>')
+        execucao.refresh_from_db()
+        self.assertEqual(execucao.status, Execucao.Status.AGUARDANDO)
+
+        resposta = self.acao(execucao, 'devolver', self.prof_x, texto='<p>Falta a planilha.</p>')
+        self.assertRedirects(resposta, reverse('trilhas:fila_validacao'))
+        execucao.refresh_from_db()
+        self.assertEqual(execucao.status, Execucao.Status.DEVOLVIDA)
+        self.client.force_login(self.conta_a)
+        pagina = self.client.get(reverse('trilhas:detalhe', args=[self.trilha.pk]))
+        self.assertContains(pagina, 'Falta a planilha.')
+        self.assertContains(pagina, self.url(execucao, 'marcar'))  # devolvida pode ser marcada
+
+        self.marcar(execucao)
+        self.acao(execucao, 'validar', self.prof_x)
+        execucao.refresh_from_db()
+        self.assertEqual(execucao.status, Execucao.Status.CONCLUIDA)  # o progresso é da T5
+
+    def test_a11_so_o_dono_valida_devolve_e_reabre(self):
+        """A-11 (RN-04): outro professor, a IS na trilha de professor e a conta de A: 403.
+
+        Validar e devolver; a T9 acrescenta reabrir.
+        """
+        execucao = self.aguardando()
+        prof_y = criar_usuario('y@ufsm.br', Usuario.Papel.PROFESSOR)
+        for usuario in (prof_y, self.is_user, self.conta_a):
+            for acao in ('validar', 'devolver'):
+                with self.subTest(usuario=usuario.email, acao=acao):
+                    self.assertEqual(
+                        self.acao(execucao, acao, usuario, texto='<p>Ok</p>').status_code, 403,
+                    )
+                    self.assertEqual(self.client.get(self.url(execucao, acao)).status_code, 403)
+        execucao.refresh_from_db()
+        self.assertEqual(execucao.status, Execucao.Status.AGUARDANDO)
+        self.assertEqual(execucao.historico.count(), 1)
+
+    def test_a12b_valida_com_pausada_e_recusa_com_encerrada(self):
+        """A-12b (3.3.3): valida com a inscrição pausada; concluída ou cancelada, recusa."""
+        pausada = self.aguardando()
+        regras.alterar_status(self.inscricao, self.is_user, 'pausar')
+        self.acao(pausada, 'validar', self.prof_x)
+        pausada.refresh_from_db()
+        self.assertEqual(pausada.status, Execucao.Status.CONCLUIDA)
+
+        for acao_inscricao in ('cancelar', 'concluir'):
+            with self.subTest(inscricao=acao_inscricao):
+                inscricao = self.inscrever(self.c) if acao_inscricao == 'concluir' else self.inscricao_b
+                execucao = self.aguardando(inscricao)
+                regras.alterar_status(inscricao, self.is_user, acao_inscricao)
+                for acao in ('validar', 'devolver'):
+                    resposta = self.acao(execucao, acao, self.prof_x, texto='<p>Ok</p>')
+                    self.assertRedirects(resposta, self.url(execucao))
+                execucao.refresh_from_db()
+                self.assertEqual(execucao.status, Execucao.Status.AGUARDANDO)
+
+    def test_a13_comentario_formatado_e_limpo(self):
+        """A-13 (TXT-01, RN-19): o negrito chega à conta de A; o `<script>` some antes de gravar."""
+        execucao = self.aguardando()
+        self.acao(execucao, 'devolver', self.prof_x,
+                  texto='<p><strong>Refaça</strong> a conta.</p><script>alert(1)</script>')
+        linha = execucao.historico.get(acao=HistoricoExecucao.Acao.DEVOLVIDA)
+        self.assertIn('<strong>Refaça</strong>', linha.texto)
+        self.assertNotIn('script', linha.texto)
+        self.client.force_login(self.conta_a)
+        pagina = self.client.get(self.url(execucao))
+        self.assertContains(pagina, '<strong>Refaça</strong>')
+        self.assertNotContains(pagina, 'alert(1)')
+
+    def test_a14_historico_em_ordem_sem_rota_de_edicao(self):
+        """A-14 (EXE-08, RN-11): as quatro ações em ordem, com autor e comentário; nenhuma
+        rota edita ou apaga o histórico."""
+        execucao = self.execucao(self.com_validacao)
+        self.marcar(execucao)
+        self.acao(execucao, 'devolver', self.prof_x, texto='<p>Falta o anexo.</p>')
+        self.marcar(execucao)
+        self.acao(execucao, 'validar', self.prof_x)
+
+        linhas = list(execucao.historico.all())
+        A = HistoricoExecucao.Acao
+        self.assertEqual([l.acao for l in linhas], [A.MARCADA, A.DEVOLVIDA, A.MARCADA, A.VALIDADA])
+        self.assertEqual(
+            [l.autor for l in linhas], [self.conta_a, self.prof_x, self.conta_a, self.prof_x],
+        )
+        self.assertIn('Falta o anexo.', linhas[1].texto)
+        pagina = self.client.get(self.url(execucao))
+        self.assertContains(pagina, 'Falta o anexo.')
+        self.assertContains(pagina, 'Validada')
+
+        for padrao in urls.urlpatterns:
+            with self.subTest(rota=str(padrao.pattern)):
+                self.assertNotIn('historico', str(padrao.pattern))
+                self.assertNotIn('historico', padrao.name or '')
+
+    def test_a26_fila_do_dono_em_ordem_e_fila_da_is(self):
+        """A-26 (EXE-11): X vê as duas da trilha dele, da mais antiga para a mais nova, e
+        nenhuma de outro professor; a IS vê só as de etapa e as personalizadas dela."""
+        with mock.patch('django.utils.timezone.now', return_value=no_dia(3)):
+            mais_nova = self.aguardando()
+        with mock.patch('django.utils.timezone.now', return_value=no_dia(2)):
+            mais_antiga = self.aguardando(self.inscricao_b)
+
+        prof_y = criar_usuario('y@ufsm.br', Usuario.Papel.PROFESSOR)
+        trilha_y = Trilha.objects.create(titulo='Do Y', usuario_criador=prof_y)
+        self.atividade('Do Y', trilha=trilha_y)
+        self.publicar(trilha_y)
+        da_y = self.inscrever(self.a, trilha_y).execucoes.get()
+        regras_execucao.executar(da_y, self.conta_a, 'marcar')
+
+        trilha_is = Trilha.objects.create(titulo='Da IS', usuario_criador=self.is_user)
+        self.atividade('Da IS', trilha=trilha_is)
+        self.publicar(trilha_is)
+        da_is = self.inscrever(self.a, trilha_is).execucoes.get()
+        regras_execucao.executar(da_is, self.conta_a, 'marcar')
+
+        pre = Trilha.objects.get(etapa=Trilha.Etapa.PRE_INCUBACAO)
+        de_etapa = self.atividade('Da etapa', trilha=pre).execucoes.get(inscricao__empreendimento=self.a)
+        regras_execucao.executar(de_etapa, self.conta_a, 'marcar')
+
+        self.client.force_login(self.prof_x)
+        fila = self.client.get(reverse('trilhas:fila_validacao'))
+        self.assertEqual(list(fila.context['pagina']), [mais_antiga, mais_nova])
+
+        self.client.force_login(self.is_user)
+        fila = self.client.get(reverse('trilhas:fila_validacao'))
+        self.assertCountEqual(list(fila.context['pagina']), [da_is, de_etapa])
+
+    def test_fila_nega_empreendedor_e_admin(self):
+        """EXE-11 (Art. 6.3): só professor e IS abrem a fila."""
+        admin_user = criar_usuario('admin@ufsm.br', Usuario.Papel.ADMIN)
+        for usuario in (self.conta_a, admin_user):
+            with self.subTest(usuario=usuario.email):
+                self.client.force_login(usuario)
+                self.assertEqual(self.client.get(reverse('trilhas:fila_validacao')).status_code, 403)
+
+    def test_j5_marcar_devolver_marcar_validar(self):
+        """J-5 (spec mãe, seção 9): o ciclo completo pelas telas, a partir da fila."""
+        execucao = self.execucao(self.com_validacao)
+        self.client.force_login(self.conta_a)
+        self.client.get(self.url(execucao, 'marcar'))
+        self.client.post(self.url(execucao, 'marcar'))
+
+        self.client.force_login(self.prof_x)
+        fila = self.client.get(reverse('trilhas:fila_validacao'))
+        self.assertContains(fila, self.url(execucao, 'devolver'))
+        self.assertContains(self.client.get(self.url(execucao, 'devolver')), '<trix-editor')
+        self.client.post(self.url(execucao, 'devolver'), {'texto': '<p>Inclua o preço final.</p>'})
+
+        self.client.force_login(self.conta_a)
+        self.assertContains(
+            self.client.get(reverse('trilhas:detalhe', args=[self.trilha.pk])), 'Inclua o preço final.',
+        )
+        self.client.post(self.url(execucao, 'marcar'))
+
+        self.client.force_login(self.prof_x)
+        self.client.post(self.url(execucao, 'validar'))
+        execucao.refresh_from_db()
+        self.assertEqual(execucao.status, Execucao.Status.CONCLUIDA)
+        self.assertNotContains(
+            self.client.get(reverse('trilhas:fila_validacao')), self.url(execucao, 'validar'),
+        )
 
 
 class PrazoTests(ExecucoesBaseTests):
