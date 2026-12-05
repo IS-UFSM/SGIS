@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 
 class Trilha(models.Model):
@@ -224,6 +225,21 @@ class Execucao(models.Model):
     @property
     def liberada(self):
         return self.liberada_em is not None
+
+    @property
+    def atrasada(self):
+        """RN-07 (spec 3.2): calculada, nunca gravada. Liberada, não Concluída, com prazo
+        vencido (o dia do prazo ainda está em dia) e inscrição não pausada (INS-08).
+
+        Diz o mesmo que `regras_execucao.filtro_atrasadas` (plano 4.4).
+        """
+        return (
+            self.liberada
+            and self.status != self.Status.CONCLUIDA
+            and self.prazo is not None
+            and self.prazo < timezone.localdate()
+            and self.inscricao.status != Inscricao.Status.PAUSADA
+        )
 
 
 class HistoricoExecucao(models.Model):

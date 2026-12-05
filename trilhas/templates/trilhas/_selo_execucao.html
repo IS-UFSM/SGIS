@@ -1,2 +1,5 @@
-{# Status da execução, sempre com texto (RNF-05). Uso: {% include 'trilhas/_selo_execucao.html' with execucao=execucao %} #}
-<span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full {% if execucao.status == 'concluida' %}bg-emerald-100 text-emerald-800{% elif execucao.status == 'aguardando' %}bg-blue-100 text-blue-700{% elif execucao.status == 'devolvida' %}bg-amber-100 text-amber-800{% else %}bg-slate-100 text-slate-700{% endif %}">{{ execucao.get_status_display }}</span>
+{# Status e atraso da execução, sempre com texto (RNF-05). Uso: {% include 'trilhas/_selo_execucao.html' with execucao=execucao %} #}
+<span class="shrink-0 inline-flex flex-wrap gap-2">
+<span class="px-2.5 py-1 text-xs font-semibold rounded-full {% if execucao.status == 'concluida' %}bg-emerald-100 text-emerald-800{% elif execucao.status == 'aguardando' %}bg-blue-100 text-blue-700{% elif execucao.status == 'devolvida' %}bg-amber-100 text-amber-800{% else %}bg-slate-100 text-slate-700{% endif %}">{{ execucao.get_status_display }}</span>
+{% if execucao.atrasada %}<span class="px-2.5 py-1 text-xs font-semibold rounded-full bg-red-100 text-red-700">Atrasada</span>{% endif %}
+</span>
