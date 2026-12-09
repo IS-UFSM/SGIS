@@ -144,13 +144,13 @@
             </p>
           </div>
           {% if inscricao.status == 'ativa' %}
-            <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-800">{{ inscricao.get_status_display }}</span>
+            <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-800">{{ inscricao.rotulo_status }}</span>
           {% elif inscricao.status == 'pausada' %}
-            <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-800">{{ inscricao.get_status_display }}</span>
+            <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-800">{{ inscricao.rotulo_status }}</span>
           {% elif inscricao.status == 'concluida' %}
-            <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-sky-100 text-sky-800">{{ inscricao.get_status_display }}</span>
+            <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-sky-100 text-sky-800">{{ inscricao.rotulo_status }}</span>
           {% else %}
-            <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-slate-200 text-slate-700">{{ inscricao.get_status_display }}</span>
+            <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-slate-200 text-slate-700">{{ inscricao.rotulo_status }}</span>
           {% endif %}
         </article>
       {% empty %}
