@@ -1,0 +1,26 @@
+{# F10, BAN-03 e 3.6.6: os banners ativos do papel, na ordem, um abaixo do outro. #}
+{# A T4 transforma esta lista num carrossel; sem JavaScript, ela continua assim. #}
+{% if banners %}
+  <section aria-labelledby="titulo-banners" class="mb-8">
+    <h2 id="titulo-banners" class="sr-only">Avisos da Incubadora Social</h2>
+    <ul class="space-y-4">
+      {% for banner in banners %}
+        <li class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+          {% if banner.link %}
+            <a href="{{ banner.link }}" target="_blank" rel="noopener noreferrer" class="block group">
+              <img src="{% url 'banners:imagem' banner.pk %}" alt="{{ banner.texto_alternativo }}"
+                   width="1200" height="400" class="w-full h-auto aspect-[3/1] object-cover bg-slate-100">
+              <p class="px-5 py-3 font-semibold text-is-azul group-hover:underline">
+                {{ banner.titulo }} <span class="sr-only">(abre em nova aba)</span><span aria-hidden="true">↗</span>
+              </p>
+            </a>
+          {% else %}
+            <img src="{% url 'banners:imagem' banner.pk %}" alt="{{ banner.texto_alternativo }}"
+                 width="1200" height="400" class="w-full h-auto aspect-[3/1] object-cover bg-slate-100">
+            <p class="px-5 py-3 font-semibold text-slate-900">{{ banner.titulo }}</p>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endif %}

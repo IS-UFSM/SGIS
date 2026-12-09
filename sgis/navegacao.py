@@ -21,6 +21,7 @@ MENU = {
         ('Fila de validação', 'trilhas:fila_validacao', 'validacao'),  # F5
     ],
     'empreendedor': [
+        ('Início', 'home', 'inicio'),  # F10, decisão 7.2
         ('Minhas trilhas', 'trilhas:inscritas', 'trilhas'),
         ('Minhas atividades', 'trilhas:minhas_atividades', 'atividades'),  # F5
         ('Meu empreendimento', 'empreendimentos:perfil', 'empreendimento'),

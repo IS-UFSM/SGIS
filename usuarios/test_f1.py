@@ -91,7 +91,7 @@ class LoginESessaoTests(TestCase):
                 'professor@escola.com', 'Professor', 'senha-forte-123',
                 papel=Usuario.Papel.PROFESSOR,
             ), reverse('trilhas:painel')),
-            (empreendedor, reverse('trilhas:inscritas')),
+            (empreendedor, None),  # F10, decisão 7.2: o empreendedor tem Início próprio
             (Usuario.objects.create_superuser(
                 'admin@escola.com', 'Admin', 'senha-forte-123',
             ), reverse('admin:usuarios_usuario_changelist')),
@@ -103,7 +103,7 @@ class LoginESessaoTests(TestCase):
                 resposta = entrar(cliente, usuario.email, 'senha-forte-123')
                 self.assertRedirects(resposta, reverse('home'), fetch_redirect_response=False)
                 resposta = cliente.get(reverse('home'))
-                if usuario.papel == Usuario.Papel.IS:
+                if destino is None or usuario.papel == Usuario.Papel.IS:
                     self.assertEqual(resposta.status_code, 200)
                 else:
                     self.assertRedirects(resposta, destino, fetch_redirect_response=False)

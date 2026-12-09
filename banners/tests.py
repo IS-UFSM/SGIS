@@ -272,6 +272,22 @@ class GestaoTests(Base):
         self.assertEqual(banner.ordem, 5)
         self.assertEqual(banner.criado_por, outra_is)
 
+    def test_a10_desativar_some_do_carrossel_e_fica_na_lista_reativar_volta(self):
+        """A-10 (BAN-04): desativado sai do Início e fica na lista; reativado volta."""
+        banner = self.criar_banner(titulo='Aviso da IS', para_is=True)
+        url_imagem = reverse('banners:imagem', args=[banner.pk])
+
+        self.client.post(reverse('banners:acao', args=[banner.pk, 'desativar']))
+        banner.refresh_from_db()
+        self.assertFalse(banner.ativo)
+        self.assertContains(self.client.get(reverse('banners:lista')), 'Desativado')
+        self.assertNotContains(self.client.get(reverse('home')), url_imagem)
+
+        self.client.post(reverse('banners:acao', args=[banner.pk, 'reativar']))
+        banner.refresh_from_db()
+        self.assertTrue(banner.ativo)
+        self.assertContains(self.client.get(reverse('home')), url_imagem)
+
     def test_desativar_so_por_post(self):
         """BAN-04: a ação não acontece por GET."""
         banner = self.criar_banner()
@@ -304,3 +320,92 @@ class GestaoTests(Base):
         banner.refresh_from_db()
         self.assertTrue(banner.ativo)
         self.assertEqual(Banner.objects.count(), 1)
+
+
+class InicioTests(Base):
+    """F10 T3: o Início de cada papel com os banners (BAN-03, BAN-06, RN-16, decisão 7.2)."""
+
+    def inicio(self, usuario):
+        self.client.force_login(usuario)
+        return self.client.get(reverse('home'), follow=True)
+
+    def imagem(self, banner):
+        return reverse('banners:imagem', args=[banner.pk])
+
+    def test_inicio_de_cada_papel(self):
+        """3.5.4, plan 5.1: empreendedor tem Início próprio; professor, o painel; admin, o /admin/."""
+        self.assertTemplateUsed(self.inicio(self.empreendedor), 'usuarios/inicio_empreendedor.html')
+        self.assertTemplateUsed(self.inicio(self.is_), 'usuarios/home.html')
+        self.client.force_login(self.professor)
+        self.assertRedirects(self.client.get(reverse('home')), reverse('trilhas:painel'))
+        self.client.force_login(self.admin)
+        self.assertRedirects(self.client.get(reverse('home')),
+                             reverse('admin:usuarios_usuario_changelist'), fetch_redirect_response=False)
+
+    def test_a08_banner_so_de_empreendedores_aparece_so_para_eles(self):
+        """A-08 (BAN-03, BAN-06): o banner só de empreendedores não aparece para o professor."""
+        banner = self.criar_banner(para_empreendedores=True)
+        self.assertContains(self.inicio(self.empreendedor), self.imagem(banner))
+        self.assertNotContains(self.inicio(self.professor), self.imagem(banner))
+        self.assertNotContains(self.inicio(self.is_), self.imagem(banner))
+
+    def test_professor_ve_no_painel(self):
+        """BAN-03, plan 5.1: o painel do professor traz os banners dele."""
+        banner = self.criar_banner(para_professores=True, texto_alternativo='Cartaz para professores')
+        resposta = self.inicio(self.professor)
+        self.assertContains(resposta, self.imagem(banner))
+        self.assertContains(resposta, 'alt="Cartaz para professores"')
+
+    def test_a09_carrossel_na_ordem_definida(self):
+        """A-09 (BAN-03): ordens 2, 1 e 3 aparecem como 1, 2, 3."""
+        dois = self.criar_banner(ordem=2, para_is=True)
+        um = self.criar_banner(ordem=1, para_is=True)
+        tres = self.criar_banner(ordem=3, para_is=True)
+        html = self.inicio(self.is_).content.decode()
+        posicoes = [html.index(self.imagem(b)) for b in (um, dois, tres)]
+        self.assertEqual(posicoes, sorted(posicoes))
+
+    def test_a10_desativado_some_do_inicio(self):
+        """A-10 (BAN-04), a parte do carrossel: o desativado não aparece no Início."""
+        from django.utils import timezone
+        banner = self.criar_banner(para_empreendedores=True, desativado_em=timezone.now())
+        self.assertNotContains(self.inicio(self.empreendedor), self.imagem(banner))
+
+    def test_a11_sem_banner_para_o_papel_nao_ha_carrossel(self):
+        """A-11 (3.5.2): sem banner para o papel, o Início não desenha a área dos banners."""
+        self.criar_banner(para_is=True)
+        for usuario in (self.empreendedor, self.professor):
+            with self.subTest(papel=usuario.papel):
+                resposta = self.inicio(usuario)
+                self.assertEqual(resposta.status_code, 200)
+                self.assertNotContains(resposta, 'titulo-banners')
+
+    def test_a12_admin_nao_ve_banners(self):
+        """A-12 (RN-16): o admin não vê banners nem pelo endereço da imagem."""
+        banner = self.criar_banner(para_empreendedores=True, para_professores=True, para_is=True)
+        self.client.force_login(self.admin)
+        self.assertRedirects(self.client.get(reverse('home')),
+                             reverse('admin:usuarios_usuario_changelist'), fetch_redirect_response=False)
+        self.assertEqual(self.client.get(self.imagem(banner)).status_code, 403)
+
+    def test_sem_javascript_banners_em_lista(self):
+        """3.6.6, plan 6: sem JavaScript, uma lista com imagem, alt, título e link em nova aba."""
+        com_link = self.criar_banner(titulo='Edital', texto_alternativo='Cartaz do edital',
+                                     link='https://www.ufsm.br/', para_empreendedores=True)
+        self.criar_banner(titulo='Feira', ordem=2, para_empreendedores=True)
+        resposta = self.inicio(self.empreendedor)
+        self.assertContains(resposta, '<ul class="space-y-4">', html=False)
+        self.assertContains(resposta, 'alt="Cartaz do edital"')
+        self.assertContains(resposta, 'href="https://www.ufsm.br/" target="_blank" rel="noopener noreferrer"')
+        self.assertContains(resposta, '(abre em nova aba)')
+        self.assertContains(resposta, 'Feira')
+        self.assertContains(resposta, self.imagem(com_link))
+
+    def test_j11_is_publica_banner_e_empreendedor_ve(self):
+        """J-11: a IS cadastra pela tela e o empreendedor vê no Início e abre a imagem."""
+        self.client.force_login(self.is_)
+        self.client.post(reverse('banners:criar'),
+                         dados_validos(imagem=arquivo('feira.png', png(2000))))
+        banner = Banner.objects.get()
+        self.assertContains(self.inicio(self.empreendedor), self.imagem(banner))
+        self.assertEqual(self.client.get(self.imagem(banner)).status_code, 200)

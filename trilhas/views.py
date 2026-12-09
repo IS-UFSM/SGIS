@@ -6,6 +6,7 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
+from banners import regras as regras_banners
 from empreendimentos.models import Empreendimento
 from usuarios.decorators import papel_requerido
 from usuarios.models import Usuario
@@ -629,6 +630,7 @@ def painel_view(request):
     parametros = request.GET.copy()
     parametros.pop('pagina', None)
     return render(request, 'trilhas/painel.html', {
+        'banners': regras_banners.banners_do_inicio(request.user),  # F10, BAN-03
         'form': form,
         'pagina': pagina,
         'filtrado': filtrado,
