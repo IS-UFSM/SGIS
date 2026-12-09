@@ -224,3 +224,83 @@ class RegrasTests(Base):
         for usuario in (self.professor, self.empreendedor, self.admin):
             with self.subTest(papel=usuario.papel), self.assertRaises(PermissionDenied):
                 regras.exigir_gestao(usuario)
+
+
+class GestaoTests(Base):
+    """F10 T2: tela de banners da IS (BAN-01, BAN-04, 3.7, J-11)."""
+
+    def setUp(self):
+        self.client.force_login(self.is_)
+
+    def test_a01_is_cadastra_banner_ativo_que_aparece_na_lista(self):
+        """A-01 (BAN-01): a IS cadastra pela tela; o banner nasce ativo, dela, e entra na lista."""
+        dados = dados_validos(imagem=arquivo('feira.png', png()))
+        resposta = self.client.post(reverse('banners:criar'), dados)
+        self.assertRedirects(resposta, reverse('banners:lista'))
+        banner = Banner.objects.get()
+        self.assertTrue(banner.ativo)
+        self.assertEqual(banner.criado_por, self.is_)
+        lista = self.client.get(reverse('banners:lista'))
+        self.assertContains(lista, 'Feira de economia solidária')
+        self.assertContains(lista, reverse('banners:imagem', args=[banner.pk]))
+
+    def test_a02_sem_titulo_alt_ou_imagem_recusa(self):
+        """A-02 (BAN-01): pela tela, sem imagem, título ou alt, nada é salvo."""
+        casos = {
+            'imagem': dados_validos(),
+            'titulo': dados_validos(titulo='', imagem=arquivo('a.png', png(1000))),
+            'texto_alternativo': dados_validos(texto_alternativo='', imagem=arquivo('a.png', png(1000))),
+        }
+        for campo, dados in casos.items():
+            with self.subTest(campo=campo):
+                resposta = self.client.post(reverse('banners:criar'), dados)
+                self.assertEqual(resposta.status_code, 200)
+                self.assertTrue(resposta.context['form'].has_error(campo, 'required'))
+        self.assertFalse(Banner.objects.exists())
+
+    def test_cadastro_mostra_a_dica_de_medidas(self):
+        """Decisão 7.3: o form diz o formato, o limite e a medida recomendada."""
+        self.assertContains(self.client.get(reverse('banners:criar')), '1200 × 400 px')
+
+    def test_editar_muda_a_ordem_e_mantem_quem_criou(self):
+        """BAN-01, 3.7.2: a IS edita, inclusive a ordem; quem criou não muda."""
+        outra_is = criar_usuario('f10-is2@teste.com', Usuario.Papel.IS)
+        banner = self.criar_banner(criado_por=outra_is)
+        resposta = self.client.post(reverse('banners:editar', args=[banner.pk]), dados_validos(ordem=5))
+        self.assertRedirects(resposta, reverse('banners:lista'))
+        banner.refresh_from_db()
+        self.assertEqual(banner.ordem, 5)
+        self.assertEqual(banner.criado_por, outra_is)
+
+    def test_desativar_so_por_post(self):
+        """BAN-04: a ação não acontece por GET."""
+        banner = self.criar_banner()
+        self.assertEqual(self.client.get(reverse('banners:acao', args=[banner.pk, 'desativar'])).status_code, 405)
+        banner.refresh_from_db()
+        self.assertTrue(banner.ativo)
+
+    def test_banners_no_menu_da_is(self):
+        """T2: "Banners" no menu da IS, marcado nas telas de banners."""
+        resposta = self.client.get(reverse('banners:lista'))
+        self.assertContains(resposta, f'href="{reverse("banners:lista")}"')
+        self.assertEqual(resposta.context['menu_area'], 'banners')
+
+    def test_a15_professor_empreendedor_e_admin_nao_gerenciam(self):
+        """A-15 (J-11): lista, cadastro, edição, envio e ações negados a quem não é IS."""
+        banner = self.criar_banner()
+        rotas = [
+            ('get', reverse('banners:lista')),
+            ('get', reverse('banners:criar')),
+            ('post', reverse('banners:criar')),
+            ('get', reverse('banners:editar', args=[banner.pk])),
+            ('post', reverse('banners:editar', args=[banner.pk])),
+            ('post', reverse('banners:acao', args=[banner.pk, 'desativar'])),
+        ]
+        for usuario in (self.professor, self.empreendedor, self.admin):
+            self.client.force_login(usuario)
+            for metodo, url in rotas:
+                with self.subTest(papel=usuario.papel, metodo=metodo, url=url):
+                    self.assertEqual(getattr(self.client, metodo)(url, dados_validos()).status_code, 403)
+        banner.refresh_from_db()
+        self.assertTrue(banner.ativo)
+        self.assertEqual(Banner.objects.count(), 1)

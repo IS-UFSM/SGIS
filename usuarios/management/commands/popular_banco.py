@@ -1,3 +1,5 @@
+import struct
+import zlib
 from datetime import timedelta
 
 from django.conf import settings
@@ -5,6 +7,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
+from banners.models import Banner
 from empreendimentos.models import Contato, Empreendimento
 from trilhas import regras
 from trilhas.models import AtividadeTrilha, Execucao, Inscricao, Trilha
@@ -218,6 +221,25 @@ class Command(BaseCommand):
                 inscricao.execucoes.update(status=Execucao.Status.CONCLUIDA)
             self.stdout.write(f'  [OK] Inscrição para o painel: {nome_emp} ({situacao})')
 
+        # 5. Banners (F10): um para todos os papéis e um só para empreendedores.
+        exemplos_banner = (
+            ('Feira de Economia Solidária', 'Cartaz azul da Feira de Economia Solidária', (0, 0, 143),
+             {'para_empreendedores': True, 'para_professores': True, 'para_is': True}, 1),
+            ('Edital de apoio a empreendimentos', 'Cartaz roxo do edital de apoio', (64, 0, 255),
+             {'para_empreendedores': True}, 2),
+        )
+        for titulo, alternativo, cor, publico, ordem in exemplos_banner:
+            _, created = Banner.objects.get_or_create(
+                titulo=titulo,
+                defaults={
+                    'imagem': _png_liso(1200, 400, cor), 'imagem_tipo': 'image/png',
+                    'texto_alternativo': alternativo, 'ordem': ordem,
+                    'criado_por': usuarios['is@sgis.com'], **publico,
+                },
+            )
+            if created:
+                self.stdout.write(f'  [OK] Banner: {titulo}')
+
         self.stdout.write(self.style.SUCCESS('\nDados de mock populados com sucesso!'))
 
     def _preencher_e_publicar(self, trilha, atividades):
@@ -236,3 +258,14 @@ class Command(BaseCommand):
             trilha.status = Trilha.Status.PUBLICADA
             trilha.publicada_em = timezone.now()
             trilha.save(update_fields=['status', 'publicada_em'])
+
+
+def _png_liso(largura, altura, cor):
+    """Um PNG de uma cor só, montado em memória, para os banners de exemplo (F10)."""
+    def bloco(tipo, dados):
+        return struct.pack('>I', len(dados)) + tipo + dados + struct.pack('>I', zlib.crc32(tipo + dados))
+    linha = b'\x00' + bytes(cor) * largura
+    return (b'\x89PNG\r\n\x1a\n'
+            + bloco(b'IHDR', struct.pack('>IIBBBBB', largura, altura, 8, 2, 0, 0, 0))
+            + bloco(b'IDAT', zlib.compress(linha * altura, 9))
+            + bloco(b'IEND', b''))

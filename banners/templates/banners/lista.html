@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+
+{% block titulo %}Banners — SGIS{% endblock %}
+
+{% block conteudo %}
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <h1 class="text-2xl font-bold text-slate-900">Banners</h1>
+      <p class="mt-1 text-sm text-slate-600">
+        Avisos com imagem no Início de cada papel, na ordem abaixo. Banners não são apagados: desative quando sair do ar.
+      </p>
+    </div>
+    <a href="{% url 'banners:criar' %}" class="botao-principal">+ Novo banner</a>
+  </div>
+
+  <p class="mt-6 text-sm text-slate-600">{{ banners|length }} banner{{ banners|length|pluralize }}</p>
+
+  <ul class="mt-3 space-y-3">
+    {% for banner in banners %}
+      <li class="cartao flex flex-col sm:flex-row sm:items-center gap-4">
+        {# 3.7.1: miniatura pela rota da imagem. O título já está escrito ao lado. #}
+        <img src="{% url 'banners:imagem' banner.pk %}" alt="" width="180" height="60"
+             class="w-full sm:w-44 aspect-[3/1] object-cover rounded-lg border border-slate-200 bg-slate-100 {% if not banner.ativo %}opacity-60{% endif %}">
+
+        <div class="min-w-0 flex-1">
+          <p class="font-semibold text-slate-900">
+            <span class="text-slate-600 font-medium">{{ banner.ordem }}.</span> {{ banner.titulo }}
+          </p>
+          <p class="mt-1 text-sm text-slate-600">
+            Para:
+            {% if banner.para_empreendedores %}empreendedores{% if banner.para_professores or banner.para_is %}, {% endif %}{% endif %}{% if banner.para_professores %}professores{% if banner.para_is %}, {% endif %}{% endif %}{% if banner.para_is %}Incubadora Social{% endif %}
+          </p>
+          {% if banner.link %}
+            <p class="mt-1 text-sm text-slate-600 break-all">Link: {{ banner.link }}</p>
+          {% endif %}
+          <p class="mt-2">
+            {% if banner.ativo %}
+              <span class="selo bg-green-50 text-is-verde border border-is-verde">Ativo</span>
+            {% else %}
+              <span class="selo bg-slate-100 text-slate-700 border border-slate-400">Desativado</span>
+            {% endif %}
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <a href="{% url 'banners:editar' banner.pk %}" class="botao-secundario">Editar</a>
+          <form method="post" action="{% url 'banners:acao' banner.pk banner.ativo|yesno:'desativar,reativar' %}">
+            {% csrf_token %}
+            <button type="submit" class="botao-secundario cursor-pointer">
+              {{ banner.ativo|yesno:"Desativar,Reativar" }}
+            </button>
+          </form>
+        </div>
+      </li>
+    {% empty %}
+      <li class="cartao border-dashed text-center">
+        <p class="font-medium text-slate-700">Nenhum banner cadastrado ainda.</p>
+        <a href="{% url 'banners:criar' %}" class="mt-2 inline-block text-sm font-semibold text-is-azul hover:underline">Cadastre o primeiro</a>
+      </li>
+    {% endfor %}
+  </ul>
+{% endblock %}
