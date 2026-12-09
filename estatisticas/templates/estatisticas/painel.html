@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+
+{% block titulo %}Estatísticas — SGIS{% endblock %}
+
+{% block conteudo %}
+  <h1 class="text-2xl font-bold text-slate-900">Estatísticas</h1>
+  <p class="mt-1 text-sm text-slate-600">Números de {{ agora|date:"d/m/Y" }} às {{ agora|time:"H:i" }}. Cada número diz como é calculado; os sublinhados levam à lista.</p>
+
+  <section aria-labelledby="titulo-contas" class="mt-8">
+    <h2 id="titulo-contas" class="text-lg font-bold text-slate-900">Contas</h2>
+    {% for papel, ativas, desativadas in contas %}
+      <h3 class="mt-4 text-sm font-semibold uppercase tracking-wide text-slate-600">{{ papel }}</h3>
+      <dl class="mt-2 grid gap-4 sm:grid-cols-2">
+        {% include "estatisticas/_numero.html" with numero=ativas %}
+        {% include "estatisticas/_numero.html" with numero=desativadas %}
+      </dl>
+    {% endfor %}
+  </section>
+
+  <section aria-labelledby="titulo-empreendimentos" class="mt-10">
+    <h2 id="titulo-empreendimentos" class="text-lg font-bold text-slate-900">Empreendimentos</h2>
+    <dl class="mt-4 grid gap-4 sm:grid-cols-2">
+      {% for numero in empreendimentos.situacao %}{% include "estatisticas/_numero.html" %}{% endfor %}
+    </dl>
+    <h3 class="mt-6 text-sm font-semibold uppercase tracking-wide text-slate-600">Ativos por etapa atual</h3>
+    <dl class="mt-2 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {% for numero in empreendimentos.por_etapa %}{% include "estatisticas/_numero.html" %}{% endfor %}
+      {% include "estatisticas/_numero.html" with numero=empreendimentos.concluiram %}
+    </dl>
+  </section>
+
+  <section aria-labelledby="titulo-inscricoes" class="mt-10">
+    <h2 id="titulo-inscricoes" class="text-lg font-bold text-slate-900">Inscrições por trilha</h2>
+    {% if inscricoes %}
+      <div class="relative mt-4 tabela-quadro">
+        <table class="tabela">
+          <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <tr>
+              <th scope="col" class="px-4 py-3">Trilha</th>
+              {% for rotulo, explicacao in colunas_inscricoes %}<th scope="col" class="px-4 py-3 text-right">{{ rotulo }}</th>{% endfor %}
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            {% for trilha, numeros in inscricoes %}
+              <tr>
+                <th scope="row" class="px-4 py-3 font-semibold text-slate-900"><a href="{% url 'trilhas:detalhe' trilha.pk %}" class="hover:text-is-roxo hover:underline">{{ trilha.titulo }}</a></th>
+                {% for numero in numeros %}<td class="px-4 py-3 text-right tabular-nums">{{ numero.valor }}</td>{% endfor %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {# Plano, seção 5: numa tabela, a explicação vai uma vez por coluna. #}
+      <details class="mt-3 text-sm">
+        <summary class="cursor-pointer font-semibold text-is-azul">Como é calculado</summary>
+        <dl class="mt-2 space-y-2 text-slate-700">
+          {% for rotulo, explicacao in colunas_inscricoes %}
+            <div><dt class="font-semibold">{{ rotulo }}</dt><dd>{{ explicacao }}</dd></div>
+          {% endfor %}
+        </dl>
+      </details>
+    {% else %}
+      <div class="mt-4">{% include "partials/lista_vazia.html" with vazio="Nenhuma inscrição ainda." %}</div>
+    {% endif %}
+  </section>
+
+  <section aria-labelledby="titulo-atividades" class="mt-10">
+    <h2 id="titulo-atividades" class="text-lg font-bold text-slate-900">Atividades</h2>
+    <dl class="mt-4 grid gap-4 sm:grid-cols-2">
+      {% include "estatisticas/_numero.html" with numero=atividades.taxa %}
+      {% include "estatisticas/_numero.html" with numero=atividades.atrasadas %}
+    </dl>
+    <h3 class="mt-6 text-sm font-semibold uppercase tracking-wide text-slate-600">Por status</h3>
+    <dl class="mt-2 grid gap-4 sm:grid-cols-2">
+      {% for numero in atividades.por_status %}{% include "estatisticas/_numero.html" %}{% endfor %}
+    </dl>
+  </section>
+
+  <section aria-labelledby="titulo-fila" class="mt-10">
+    <h2 id="titulo-fila" class="text-lg font-bold text-slate-900">Fila de validação</h2>
+    <dl class="mt-4 grid gap-4 sm:grid-cols-2">
+      {% include "estatisticas/_numero.html" with numero=fila.total %}
+      {% include "estatisticas/_numero.html" with numero=fila.mais_antiga %}
+    </dl>
+  </section>
+{% endblock %}

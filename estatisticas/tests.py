@@ -3,6 +3,7 @@
 from datetime import timedelta
 
 from django.test import TestCase
+from django.utils.html import escape
 from django.utils import timezone
 
 from empreendimentos.models import Empreendimento
@@ -212,3 +213,90 @@ class SemDadoTests(Base):
         self.assertIn(calculos.EXPLICA_TAXA_SEM_DADO, taxa.explicacao)
         self.assertIn(calculos.EXPLICA_FILA_VAZIA, antiga.explicacao)
         self.assertEqual(calculos.fila()['total'].valor, 0)
+
+
+class PainelTests(Base):
+    """T2: a tela do painel (3.1.4, 3.4, 3.5, 3.6)."""
+
+    url = '/estatisticas/'
+
+    def entrar(self, usuario):
+        self.client.force_login(usuario)
+
+    def test_a07_painel_nega_professor_empreendedor_e_admin(self):
+        """A-07 (3.5): só a IS abre o painel; os outros papéis recebem 403."""
+        negados = (
+            self.professor,
+            self.empreendimento('Doces').representante,
+            criar_usuario('admin@ufsm.br', Usuario.Papel.ADMIN),
+        )
+        for usuario in negados:
+            with self.subTest(papel=usuario.papel):
+                self.entrar(usuario)
+                self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.entrar(self.is_)
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+
+    def test_a09_todo_numero_tem_como_e_calculado_em_details(self):
+        """A-09 (3.4.2): cada número tem "Como é calculado" em <details>, que abre pelo teclado."""
+        self.inscrever(self.empreendimento('Doces'), self.trilha())
+        self.entrar(self.is_)
+        html = self.client.get(self.url).content.decode()
+        numeros = [
+            *(n for _, ativas, desativadas in calculos.contas() for n in (ativas, desativadas)),
+            *calculos.empreendimentos()['situacao'], *calculos.empreendimentos()['por_etapa'],
+            calculos.empreendimentos()['concluiram'],
+            *calculos.atividades()['por_status'], calculos.atividades()['atrasadas'],
+            calculos.atividades()['taxa'], calculos.fila()['total'], calculos.fila()['mais_antiga'],
+        ]
+        explicacoes_em_details = ''.join(
+            trecho.split('</details>')[0] for trecho in html.split('<details')[1:]
+        )
+        for numero in numeros:
+            with self.subTest(numero=numero.rotulo):
+                self.assertIn(escape(numero.explicacao), explicacoes_em_details)
+        # Na tabela de inscrições, uma explicação por coluna (plano, seção 5).
+        for texto in calculos.EXPLICA_INSCRICOES.values():
+            self.assertIn(escape(texto), explicacoes_em_details)
+        self.assertGreaterEqual(html.count('<summary'), len(numeros) + 1)
+        self.assertIn('Como é calculado</summary>', html)
+
+    def test_numeros_levam_as_listas_filtradas(self):
+        """3.1.4: os números levam às listas já filtradas."""
+        self.etapa(self.empreendimento('Inc'), Trilha.Etapa.INCUBACAO)
+        self.entrar(self.is_)
+        resposta = self.client.get(self.url)
+        for href in (
+            '/usuarios/?papel=professor&amp;status=ativa',
+            '/empreendimentos/?situacao=ativos&amp;etapa=incubacao',
+            '/empreendimentos/?situacao=ativos&amp;etapa=sem',
+            '/empreendimentos/?situacao=desativados',
+            '/trilhas/validacao/',
+        ):
+            with self.subTest(href=href):
+                self.assertContains(resposta, f'href="{href}"')
+        # O link de Incubação abre a lista com esse mesmo número.
+        lista = self.client.get('/empreendimentos/', {'situacao': 'ativos', 'etapa': 'incubacao'})
+        self.assertEqual(lista.context['pagina'].paginator.count, 1)
+
+    def test_painel_usa_numero_fixo_de_consultas(self):
+        """3.6 (plano, seção 6): o número de consultas não cresce com os dados."""
+        self.entrar(self.is_)
+
+        def popular(quantos, prefixo):
+            for numero in range(quantos):
+                trilha = self.trilha(f'{prefixo} {numero}', atividades=('A', 'B'))
+                inscricao = self.inscrever(self.empreendimento(f'{prefixo} {numero}'), trilha)
+                regras_execucao.executar(inscricao.execucoes.first(), inscricao.empreendimento.representante, 'marcar')
+                self.etapa(inscricao.empreendimento, Trilha.Etapa.INCUBACAO)
+
+        popular(1, 'Um')
+        self.client.get(self.url)  # aquece a sessão
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        with CaptureQueriesContext(connection) as poucos:
+            self.client.get(self.url)
+        popular(10, 'Dez')
+        with CaptureQueriesContext(connection) as muitos:
+            self.client.get(self.url)
+        self.assertEqual(len(poucos), len(muitos))

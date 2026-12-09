@@ -14,6 +14,7 @@ MENU = {
         ('Inscrições', 'trilhas:inscricoes', 'inscricoes'),
         ('Fila de validação', 'trilhas:fila_validacao', 'validacao'),  # F5
         ('Banners', 'banners:lista', 'banners'),  # F10
+        ('Estatísticas', 'estatisticas:painel', 'estatisticas'),  # F9
     ],
     'professor': [
         ('Painel', 'trilhas:painel', 'painel'),  # F6
@@ -57,6 +58,7 @@ AREA_POR_ROTA = {
     'trilhas:fila_validacao': 'validacao',
     'trilhas:minhas_atividades': 'atividades',
     'trilhas:execucao': _EXECUCAO, 'trilhas:execucao_acao': _EXECUCAO,
+    'estatisticas:painel': 'estatisticas',
     'banners:lista': 'banners', 'banners:criar': 'banners', 'banners:editar': 'banners',
     'banners:acao': 'banners',
 }
