@@ -1,11 +1,13 @@
-{# F10, BAN-03 e 3.6.6: os banners ativos do papel, na ordem, um abaixo do outro. #}
-{# A T4 transforma esta lista num carrossel; sem JavaScript, ela continua assim. #}
+{# F10, BAN-03, BAN-05 (spec 3.5 e 3.6; plan, seção 6). #}
+{# Sem JavaScript, os banners aparecem um abaixo do outro (3.6.6). Com JavaScript e mais de um banner, #}
+{# o script abaixo mostra um por vez, com anterior, próximo e pausa, e troca a cada 6 s (decisão 7.4). #}
 {% if banners %}
-  <section aria-labelledby="titulo-banners" class="mb-8">
+  <section aria-labelledby="titulo-banners" aria-roledescription="carrossel" class="mb-8" data-carrossel>
     <h2 id="titulo-banners" class="sr-only">Avisos da Incubadora Social</h2>
-    <ul class="space-y-4">
+    <ul class="space-y-4" data-slides>
       {% for banner in banners %}
-        <li class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+        <li class="bg-white rounded-2xl border border-slate-200 overflow-hidden"
+            aria-roledescription="banner" aria-label="{{ forloop.counter }} de {{ banners|length }}">
           {% if banner.link %}
             <a href="{{ banner.link }}" target="_blank" rel="noopener noreferrer" class="block group">
               <img src="{% url 'banners:imagem' banner.pk %}" alt="{{ banner.texto_alternativo }}"
@@ -22,5 +24,78 @@
         </li>
       {% endfor %}
     </ul>
+
+    {% if banners|length > 1 %}
+      {# 3.5.3: com um banner só, não há controles nem troca. Os controles só aparecem com JavaScript. #}
+      <div class="mt-3 flex flex-wrap items-center gap-3" data-controles hidden>
+        <button type="button" class="botao-secundario cursor-pointer" data-anterior>
+          <span aria-hidden="true">&larr;</span> Anterior
+        </button>
+        <button type="button" class="botao-secundario cursor-pointer" data-proximo>
+          Próximo <span aria-hidden="true">&rarr;</span>
+        </button>
+        <button type="button" class="botao-secundario cursor-pointer" data-pausa aria-label="Pausar a troca dos banners">
+          Pausar
+        </button>
+        <p class="text-sm text-slate-600" aria-live="polite" aria-atomic="true" data-posicao></p>
+      </div>
+
+      <script>
+        (function () {
+          var raiz = document.currentScript.closest('[data-carrossel]');
+          var slides = raiz.querySelectorAll('[data-slides] > li');
+          var posicao = raiz.querySelector('[data-posicao]');
+          var pausa = raiz.querySelector('[data-pausa]');
+          var atual = 0;
+          // 3.6.5: quem pediu menos movimento não vê troca automática.
+          var semMovimento = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          var parado = semMovimento;   // pausa pelo botão ou pelo uso dos controles (A-14)
+          var mouseEmCima = false;
+
+          function mostrar(indice) {
+            atual = (indice + slides.length) % slides.length;
+            slides.forEach(function (slide, i) { slide.hidden = i !== atual; });
+            posicao.textContent = 'Banner ' + (atual + 1) + ' de ' + slides.length;
+          }
+
+          function parar() {
+            parado = true;
+            posicao.setAttribute('aria-live', 'polite');
+            pausa.textContent = 'Continuar';
+            pausa.setAttribute('aria-label', 'Continuar a troca dos banners');
+          }
+
+          function continuar() {
+            parado = false;
+            // Durante a troca automática, o leitor de tela não é interrompido a cada 6 s.
+            posicao.setAttribute('aria-live', 'off');
+            pausa.textContent = 'Pausar';
+            pausa.setAttribute('aria-label', 'Pausar a troca dos banners');
+          }
+
+          raiz.querySelector('[data-anterior]').addEventListener('click', function () { parar(); mostrar(atual - 1); });
+          raiz.querySelector('[data-proximo]').addEventListener('click', function () { parar(); mostrar(atual + 1); });
+          pausa.addEventListener('click', function () { parado ? continuar() : parar(); });
+          // 3.6.3: focar pelo teclado para a troca; passar o mouse para enquanto ele estiver em cima.
+          raiz.addEventListener('focusin', function (evento) { if (evento.target !== pausa) parar(); });
+          raiz.addEventListener('mouseenter', function () { mouseEmCima = true; });
+          raiz.addEventListener('mouseleave', function () { mouseEmCima = false; });
+
+          raiz.querySelector('[data-slides]').classList.remove('space-y-4');
+          raiz.querySelector('[data-controles]').hidden = false;
+          if (semMovimento) {
+            pausa.hidden = true;
+            posicao.setAttribute('aria-live', 'polite');
+          } else {
+            continuar();
+          }
+          mostrar(0);
+
+          setInterval(function () {
+            if (!parado && !mouseEmCima) mostrar(atual + 1);
+          }, 6000);
+        })();
+      </script>
+    {% endif %}
   </section>
 {% endif %}

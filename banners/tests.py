@@ -394,7 +394,7 @@ class InicioTests(Base):
                                      link='https://www.ufsm.br/', para_empreendedores=True)
         self.criar_banner(titulo='Feira', ordem=2, para_empreendedores=True)
         resposta = self.inicio(self.empreendedor)
-        self.assertContains(resposta, '<ul class="space-y-4">', html=False)
+        self.assertContains(resposta, '<ul class="space-y-4" data-slides>')
         self.assertContains(resposta, 'alt="Cartaz do edital"')
         self.assertContains(resposta, 'href="https://www.ufsm.br/" target="_blank" rel="noopener noreferrer"')
         self.assertContains(resposta, '(abre em nova aba)')
@@ -409,3 +409,48 @@ class InicioTests(Base):
         banner = Banner.objects.get()
         self.assertContains(self.inicio(self.empreendedor), self.imagem(banner))
         self.assertEqual(self.client.get(self.imagem(banner)).status_code, 200)
+
+
+class CarrosselTests(Base):
+    """F10 T4: carrossel acessível (BAN-05, 3.5.3, 3.6; plan, seção 6)."""
+
+    def inicio(self):
+        self.client.force_login(self.empreendedor)
+        return self.client.get(reverse('home'))
+
+    def test_a13_marcacao_acessivel_do_carrossel(self):
+        """A-13 (BAN-05): anterior, próximo e pausa são botões com nome, a posição é anunciada
+        e cada imagem tem o alt cadastrado."""
+        self.criar_banner(texto_alternativo='Cartaz da feira', para_empreendedores=True)
+        self.criar_banner(texto_alternativo='Cartaz do edital', ordem=2, para_empreendedores=True)
+        resposta = self.inicio()
+        for trecho in (
+            '<button type="button" class="botao-secundario cursor-pointer" data-anterior>',
+            '<button type="button" class="botao-secundario cursor-pointer" data-proximo>',
+            'aria-label="Pausar a troca dos banners"',
+            'aria-live="polite"',
+            'aria-label="1 de 2"', 'aria-label="2 de 2"',
+            'alt="Cartaz da feira"', 'alt="Cartaz do edital"',
+        ):
+            with self.subTest(trecho=trecho):
+                self.assertContains(resposta, trecho)
+        # Os controles nascem escondidos: sem JavaScript, fica a lista (3.6.6).
+        self.assertContains(resposta, 'data-controles hidden')
+
+    def test_a14_troca_para_ao_interagir_e_respeita_movimento_reduzido(self):
+        """A-14 (BAN-05, 3.6.3, 3.6.5, decisão 7.4): o script para no foco e no mouse, troca a
+        cada 6 s e não troca sozinho com movimento reduzido."""
+        self.criar_banner(para_empreendedores=True)
+        self.criar_banner(ordem=2, para_empreendedores=True)
+        html = self.inicio().content.decode()
+        for trecho in ("'focusin'", "'mouseenter'", '6000', 'prefers-reduced-motion: reduce'):
+            with self.subTest(trecho=trecho):
+                self.assertIn(trecho, html)
+
+    def test_a14_um_banner_so_sem_controles_nem_script(self):
+        """3.5.3, A-14: com um banner só, ele aparece sem controles e sem troca."""
+        self.criar_banner(texto_alternativo='Cartaz único', para_empreendedores=True)
+        resposta = self.inicio()
+        self.assertContains(resposta, 'alt="Cartaz único"')
+        self.assertNotContains(resposta, 'data-controles')
+        self.assertNotContains(resposta, 'setInterval')
