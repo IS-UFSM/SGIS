@@ -5,6 +5,7 @@ Falta de permissão vira `PermissionDenied` (403).
 """
 
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.utils import timezone
 
 from usuarios.models import Usuario
 
@@ -65,3 +66,28 @@ def ler_imagem(arquivo):
             return dados, tipo
     raise ValidationError('Envie uma imagem JPG ou PNG.', code='tipo_invalido')
 
+
+def desativar(banner, usuario):
+    """BAN-04 (3.4.2): sai do carrossel e continua na lista da IS. Nada é apagado."""
+    exigir_gestao(usuario)
+    if banner.desativado_em is None:
+        banner.desativado_em = timezone.now()
+        banner.save(update_fields=['desativado_em'])
+
+
+def reativar(banner, usuario):
+    """BAN-04: volta ao carrossel, na mesma ordem."""
+    exigir_gestao(usuario)
+    if banner.desativado_em is not None:
+        banner.desativado_em = None
+        banner.save(update_fields=['desativado_em'])
+
+
+def salvar(form, usuario):
+    """BAN-01: grava o cadastro ou a edição; quem criou vem do servidor (Constituição 3.4)."""
+    exigir_gestao(usuario)
+    banner = form.save(commit=False)
+    if banner.pk is None:
+        banner.criado_por = usuario
+    banner.save()
+    return banner
