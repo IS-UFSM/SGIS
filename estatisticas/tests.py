@@ -361,3 +361,34 @@ class ProfessoresTests(Base):
         for rotulo, explicacao in calculos.colunas_professor():
             with self.subTest(coluna=rotulo):
                 self.assertIn(escape(explicacao), html)
+
+
+class GraficosTests(Base):
+    """T4: gráficos (EST-03, 3.3; plano, seção 7)."""
+
+    def test_graficos_mostram_os_mesmos_numeros_em_texto(self):
+        """EST-03 (3.3.1): cada barra traz, em texto, o mesmo número do quadro ao lado."""
+        self.etapa(self.empreendimento('Inc 1'), Trilha.Etapa.INCUBACAO)
+        self.etapa(self.empreendimento('Inc 2'), Trilha.Etapa.INCUBACAO)
+        self.etapa(self.empreendimento('Pré'), Trilha.Etapa.PRE_INCUBACAO)
+        self.inscrever(self.empreendimento('Doces'), self.trilha(atividades=('A', 'B')))
+        self.client.force_login(self.is_)
+        resposta = self.client.get('/estatisticas/')
+
+        for chave, numeros in (('barras_etapa', calculos.empreendimentos()['por_etapa']),
+                               ('barras_status', calculos.atividades()['por_status'])):
+            barras = resposta.context[chave]
+            with self.subTest(grafico=chave):
+                self.assertEqual([(n.rotulo, n.valor) for n, _ in barras],
+                                 [(n.rotulo, n.valor) for n in numeros])
+                self.assertEqual(max(largura for _, largura in barras), 100)
+        incubacao = dict((n.rotulo, largura) for n, largura in resposta.context['barras_etapa'])
+        self.assertEqual(incubacao['Pré-incubação'], 50)
+        self.assertContains(resposta, '<figcaption', count=2)
+        self.assertContains(resposta, 'font-semibold tabular-nums text-slate-900">2</span>')
+
+    def test_sem_dados_as_barras_ficam_vazias(self):
+        """Plano, seção 7: sem nenhum dado, nenhuma divisão por zero."""
+        self.client.force_login(self.is_)
+        resposta = self.client.get('/estatisticas/')
+        self.assertEqual({largura for _, largura in resposta.context['barras_status']}, {0})
