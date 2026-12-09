@@ -6,6 +6,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from banners import regras as regras_banners
+from sgis.paginacao import paginar
 from empreendimentos.forms import ContatoCriacaoForm, EmpreendimentoCadastroForm
 from sgis.excecoes import RegraViolada
 from trilhas import regras as regras_trilhas
@@ -133,8 +134,12 @@ def contas_view(request):
     else:
         status = ''
 
+    pagina, parametros = paginar(request, contas)  # F11, 3.6
     return render(request, 'usuarios/contas.html', {
-        'contas': contas,
+        'contas': pagina,
+        'pagina': pagina,
+        'parametros': parametros,
+        'filtrado': bool(papel or status),
         'papeis': [(valor, Usuario.Papel(valor).label) for valor in regras.PAPEIS_DA_IS],
         'papel_atual': papel,
         'status': [('ativa', 'Ativas'), ('desativada', 'Desativadas')],

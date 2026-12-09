@@ -1,0 +1,11 @@
+{# F11, 3.8: a lista vazia diz por quê e, quando o papel pode resolver, o que fazer. #}
+{# Recebe `filtrado`; sem filtro, `vazio` e, se houver, `acao_url` e `acao_rotulo`. #}
+<div class="cartao border-dashed text-center">
+  {% if filtrado %}
+    <p class="font-medium text-slate-700">Nenhum resultado para os filtros escolhidos.</p>
+    <a href="{{ request.path }}" class="mt-2 inline-block text-sm font-semibold text-is-azul hover:underline">Limpar filtros</a>
+  {% else %}
+    <p class="font-medium text-slate-700">{{ vazio }}</p>
+    {% if acao_url %}<a href="{{ acao_url }}" class="mt-2 inline-block text-sm font-semibold text-is-azul hover:underline">{{ acao_rotulo }}</a>{% endif %}
+  {% endif %}
+</div>

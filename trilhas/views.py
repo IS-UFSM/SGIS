@@ -1,7 +1,6 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -11,6 +10,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 from banners import regras as regras_banners
 from empreendimentos.models import Empreendimento
 from sgis.confirmacao import pagina_de_confirmacao
+from sgis.paginacao import paginar
 from usuarios.decorators import papel_requerido
 from usuarios.models import Usuario
 
@@ -34,8 +34,12 @@ from .regras import RegraViolada
 def minhas_trilhas_view(request):
     """TRL-10 (spec 3.6): as trilhas do professor, as de etapa e as de outros nos empreendimentos que atende."""
     visiveis = regras.trilhas_visiveis(request.user).select_related('usuario_criador')
+    # F11, 3.6: as trilhas do próprio professor crescem com o uso; as outras seções, não.
+    pagina, parametros = paginar(request, visiveis.filter(usuario_criador=request.user).order_by('-id'))
     return render(request, 'trilhas/minhas_trilhas.html', {
-        'minhas': visiveis.filter(usuario_criador=request.user).order_by('-id'),
+        'minhas': pagina,
+        'pagina': pagina,
+        'parametros': parametros,
         'de_etapa': visiveis.exclude(etapa='').order_by('id'),
         'de_outros': (
             visiveis.filter(etapa='').exclude(usuario_criador=request.user).order_by('titulo')
@@ -367,8 +371,12 @@ def todas_trilhas_view(request):
     else:
         estado = ''
 
+    pagina, parametros = paginar(request, trilhas)  # F11, 3.6
     return render(request, 'trilhas/todas_trilhas.html', {
-        'trilhas': trilhas,
+        'trilhas': pagina,
+        'pagina': pagina,
+        'parametros': parametros,
+        'filtrado': bool(tipo or estado),
         'tipos': [(valor, rotulo) for valor, (rotulo, _) in FILTROS_TIPO.items()],
         'tipo_atual': tipo,
         'estados': Trilha.Status.choices,
@@ -400,9 +408,12 @@ def inscricoes_view(request):
         .select_related('empreendimento', 'trilha', 'inscrito_por')
         .order_by('-inscrito_em')
     )
+    pagina, parametros = paginar(request, inscricoes)  # F11, 3.6
     return render(request, 'trilhas/inscricoes.html', {
         'form': form,
-        'inscricoes': inscricoes,
+        'inscricoes': pagina,
+        'pagina': pagina,
+        'parametros': parametros,
     })
 
 
@@ -664,11 +675,11 @@ def fila_validacao_view(request):
     inscricao = regras_execucao.inscricao_do_filtro_da_fila(request.user, request.GET.get('inscricao'))
     if inscricao:
         fila = fila.filter(inscricao=inscricao)
-    pagina = Paginator(fila, 20).get_page(request.GET.get('pagina'))
+    pagina, parametros = paginar(request, fila)  # F11, 3.6
     return render(request, 'trilhas/fila_validacao.html', {
         'pagina': pagina,
+        'parametros': parametros,
         'inscricao_filtrada': inscricao,
-        'parametro_inscricao': f'inscricao={inscricao.pk}&' if inscricao else '',
     })
 
 
@@ -677,11 +688,9 @@ def minhas_atividades_view(request):
     """EXE-10 (A-25): as atividades liberadas do empreendimento, com filtro e paginadas."""
     form = FiltroAtividadesForm(request.GET or None)
     filtro = form.cleaned_data['filtro'] if form.is_valid() else ''
-    pagina = Paginator(regras_execucao.minhas_atividades(request.user, filtro), 20).get_page(
-        request.GET.get('pagina'),
-    )
+    pagina, parametros = paginar(request, regras_execucao.minhas_atividades(request.user, filtro))  # F11
     return render(request, 'trilhas/minhas_atividades.html', {
-        'form': form, 'filtro': filtro, 'pagina': pagina,
+        'form': form, 'filtro': filtro, 'pagina': pagina, 'parametros': parametros,
     })
 
 
@@ -763,13 +772,11 @@ def painel_view(request):
         desativados=bool(filtros.get('desativados')),
     )
     filtrado = any(filtros.values())
-    pagina = Paginator(itens, 20).get_page(request.GET.get('pagina'))
-    parametros = request.GET.copy()
-    parametros.pop('pagina', None)
+    pagina, parametros = paginar(request, itens)  # F11, 3.6
     return render(request, 'trilhas/painel.html', {
         'banners': regras_banners.banners_do_inicio(request.user),  # F10, BAN-03
         'form': form,
         'pagina': pagina,
         'filtrado': filtrado,
-        'parametros': parametros.urlencode(),
+        'parametros': parametros,
     })

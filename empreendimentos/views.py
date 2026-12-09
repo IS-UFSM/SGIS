@@ -9,6 +9,7 @@ from django.views.decorators.http import require_POST
 from trilhas import regras as regras_trilhas
 from trilhas.models import Trilha
 from sgis.confirmacao import pagina_de_confirmacao
+from sgis.paginacao import paginar
 from sgis.excecoes import RegraViolada
 from usuarios.decorators import papel_requerido
 from usuarios.models import Usuario
@@ -54,14 +55,17 @@ def lista_view(request):
     else:
         etapa = ''
 
-    empreendimentos = list(empreendimentos)
-    for empreendimento in empreendimentos:
+    pagina, parametros = paginar(request, empreendimentos)  # F11, 3.6
+    for empreendimento in pagina:
         empreendimento.etapa_rotulo = (
             Trilha.Etapa(empreendimento.etapa_atual).label if empreendimento.etapa_atual else 'Sem etapa'
         )
 
     return render(request, 'empreendimentos/lista.html', {
-        'empreendimentos': empreendimentos,
+        'empreendimentos': pagina,
+        'pagina': pagina,
+        'parametros': parametros,
+        'filtrado': bool(situacao or etapa),
         'situacoes': [(valor, rotulo) for valor, (rotulo, _) in FILTROS_SITUACAO.items()],
         'situacao_atual': situacao,
         'etapas': FILTROS_ETAPA,

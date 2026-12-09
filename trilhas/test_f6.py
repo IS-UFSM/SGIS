@@ -293,7 +293,7 @@ class PainelTelaTests(PainelBaseTests):
         self.assertNotContains(pagina, 'Alfa')
         self.assertContains(pagina, 'Bravo')
         self.assertContains(pagina, 'Limpar filtros')
-        self.assertContains(self.abrir(situacao='atencao'), 'Nenhum resultado para os filtros.')
+        self.assertContains(self.abrir(situacao='atencao'), 'Nenhum resultado para os filtros escolhidos.')  # F11, A-16
         pagina = self.abrir(trilha=self.trilha_y.pk)
         self.assertTrue(pagina.context['form'].has_error('trilha'))
 

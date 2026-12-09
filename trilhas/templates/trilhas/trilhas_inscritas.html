@@ -38,9 +38,7 @@
         {% endif %}
       </article>
     {% empty %}
-      <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
-        <p class="text-slate-600 font-medium">Seu empreendimento não está em nenhuma trilha ativa ou pausada.</p>
-      </div>
+      {% include "partials/lista_vazia.html" with vazio="Seu empreendimento não está em nenhuma trilha ativa ou pausada. A Incubadora Social faz as inscrições." %}
     {% endfor %}
     </div>
   </section>

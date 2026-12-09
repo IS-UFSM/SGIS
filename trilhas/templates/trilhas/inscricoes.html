@@ -85,10 +85,9 @@
           {% endif %}
         </article>
       {% empty %}
-        <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
-          <p class="text-slate-600 font-medium">Nenhuma inscrição registrada.</p>
-        </div>
+        {% include "partials/lista_vazia.html" with vazio="Nenhuma inscrição registrada. Use o formulário acima para inscrever o primeiro empreendimento." %}
       {% endfor %}
     </div>
+    {% include "partials/paginacao.html" %}
   </section>
 {% endblock %}
