@@ -15,9 +15,8 @@
     {% endif %}
   </div>
   <p class="mt-1 text-xs text-slate-500">
-    {# Estado em texto, não só em cor (RNF-05). #}
-    <span class="font-semibold {% if trilha.status == 'rascunho' %}text-amber-700{% elif trilha.status == 'publicada' %}text-emerald-700{% else %}text-slate-500{% endif %}">{{ trilha.get_status_display }}</span>
-    · {% if trilha.e_de_etapa %}Trilha da IS{% else %}Dono: <span class="font-medium text-slate-700">{{ trilha.usuario_criador.nome }}</span>{% endif %}
+    {# F11, 3.1.4: o estado é o selo comum; decisão 7.5: o empreendedor não o vê. #}
+    {% if user.papel != 'empreendedor' %}{% selo trilha %} ·{% endif %} {% if trilha.e_de_etapa %}Trilha da IS{% else %}Dono: <span class="font-medium text-slate-700">{{ trilha.usuario_criador.nome }}</span>{% endif %}
   </p>
   {% if trilha.descricao %}
     <p class="mt-2 text-sm text-slate-600">{{ trilha.descricao|texto_resumo }}</p>

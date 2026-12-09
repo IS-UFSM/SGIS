@@ -73,7 +73,7 @@ class UsuarioCadastroForm(forms.ModelForm):
         fields = ['nome', 'email', 'papel']
         labels = {
             'nome': 'Nome completo',
-            'papel': 'Perfil',
+            'papel': 'Papel',  # F11, decisão 7.4
         }
         widgets = {
             'nome': forms.TextInput(attrs={
