@@ -10,7 +10,7 @@ from datetime import timedelta
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import F, OuterRef, Q, Subquery
+from django.db.models import Count, F, OuterRef, Q, Subquery
 from django.http import Http404
 from django.utils import timezone
 
@@ -200,6 +200,36 @@ def executar(execucao, usuario, acao, texto=''):
 def consideradas(execucoes):
     """3.1.6 e 3.5.2: só as liberadas, de atividades não arquivadas."""
     return execucoes.filter(liberada_em__isnull=False, atividade__arquivada_em__isnull=True)
+
+
+def progresso(inscricao):
+    """EXE-09 (3.5): `(concluidas, total)` das obrigatórias consideradas; `None` sem obrigatória.
+
+    Aguardando validação ainda não conta (RN-06); ocultas e arquivadas ficam fora (RN-17).
+    """
+    obrigatorias = consideradas(inscricao.execucoes.all()).filter(atividade__obrigatoria=True)
+    total = obrigatorias.count()
+    if not total:
+        return None
+    return obrigatorias.filter(status=Execucao.Status.CONCLUIDA).count(), total
+
+
+def anotar_progresso(inscricoes):
+    """O mesmo cálculo de `progresso`, numa consulta só, para listas (plano 4.5).
+
+    Anota `progresso_concluidas` e `progresso_total` em cada inscrição.
+    """
+    obrigatoria = Q(
+        execucoes__liberada_em__isnull=False,
+        execucoes__atividade__arquivada_em__isnull=True,
+        execucoes__atividade__obrigatoria=True,
+    )
+    return inscricoes.annotate(
+        progresso_total=Count('execucoes', filter=obrigatoria),
+        progresso_concluidas=Count(
+            'execucoes', filter=obrigatoria & Q(execucoes__status=Execucao.Status.CONCLUIDA),
+        ),
+    )
 
 
 def trilhas_do_dono(usuario):

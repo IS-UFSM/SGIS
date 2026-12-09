@@ -73,6 +73,7 @@ def detalhe_trilha_view(request, pk):
         contexto_empreendedor = {
             'visao_empreendedor': True,
             'inscricao': inscricao,
+            'progresso': regras_execucao.progresso(inscricao) if inscricao else None,
             'execucoes': [
                 (execucao, 'marcar' in regras_execucao.acoes_disponiveis(execucao, request.user))
                 for execucao in execucoes
@@ -439,7 +440,7 @@ def etapa_definir_view(request, pk):
 @papel_requerido(Usuario.Papel.EMPREENDEDOR)
 def trilhas_inscritas_view(request):
     """INS-09: empreendedor vê inscrições do próprio empreendimento, sem as canceladas."""
-    inscricoes = (
+    inscricoes = regras_execucao.anotar_progresso(
         Inscricao.objects
         .filter(
             empreendimento__representante=request.user,
