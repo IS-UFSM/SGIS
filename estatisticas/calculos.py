@@ -280,3 +280,72 @@ def fila(hoje=None):
             _explicar(EXPLICA_MAIS_ANTIGA, *([EXPLICA_FILA_VAZIA] if idade == SEM_DADO else [])),
         ),
     }
+
+
+# Quadro por professor (EST-02, A-08) ---------------------------------------------------
+
+COLUNAS_PROFESSOR = [
+    ('Rascunho', 'Trilhas personalizadas do professor ainda em rascunho.'),
+    ('Publicadas', 'Trilhas personalizadas do professor publicadas.'),
+    ('Arquivadas', 'Trilhas personalizadas do professor arquivadas.'),
+    ('Empreendimentos atendidos', (
+        'Empreendimentos diferentes inscritos, em qualquer status, nas trilhas do professor. '
+        'Desativados também contam.'
+    )),
+    ('Aguardando validação', (
+        'Atividades marcadas como feitas que esperam a validação do professor, nas inscrições '
+        'ativas e pausadas das trilhas dele. Não contam atividades ocultas nem arquivadas.'
+    )),
+    ('Mais antiga', EXPLICA_MAIS_ANTIGA + ' "—" quando nada espera a validação dele.'),
+]
+
+
+@dataclass(frozen=True)
+class LinhaProfessor:
+    professor: Usuario
+    valores: tuple  # na ordem de COLUNAS_PROFESSOR
+
+
+def colunas_professor():
+    return [(rotulo, _explicar('Professores ativos.', texto)) for rotulo, texto in COLUNAS_PROFESSOR]
+
+
+def por_professor(hoje=None):
+    """3.2: uma linha por professor ativo, o que mais espera validação primeiro. Três consultas."""
+    status = Trilha.Status
+    pessoais = Q(trilhas_criadas__etapa='')
+    professores = list(
+        Usuario.objects.filter(papel=Usuario.Papel.PROFESSOR, is_active=True)
+        .annotate(
+            **{s.value: Count('trilhas_criadas', filter=pessoais & Q(trilhas_criadas__status=s.value))
+               for s in status},
+        )
+        .order_by('nome', 'pk')
+    )
+    # RN-03, a regra de `regras.empreendimentos_atendidos`, contada numa consulta.
+    atendidos = dict(
+        Usuario.objects.filter(pk__in=[p.pk for p in professores])
+        .annotate(total=Count('trilhas_criadas__inscricoes__empreendimento', distinct=True))
+        .values_list('pk', 'total')
+    )
+    # A fila de cada dono (EXE-11): só as trilhas personalizadas são do professor (RN-04).
+    fila_por_dono = {
+        linha['inscricao__trilha__usuario_criador']: linha
+        for linha in (
+            aguardando_validacao().filter(inscricao__trilha__etapa='')
+            .values('inscricao__trilha__usuario_criador')
+            .annotate(total=Count('pk'), mais_antiga=Min('marcada_em'))
+            .order_by()
+        )
+    }
+    linhas = []
+    for professor in professores:
+        fila_ = fila_por_dono.get(professor.pk, {'total': 0, 'mais_antiga': None})
+        linhas.append(LinhaProfessor(professor, (
+            *(getattr(professor, s.value) for s in status),
+            atendidos.get(professor.pk, 0),
+            fila_['total'],
+            mais_antiga(fila_['mais_antiga'], hoje),
+        )))
+    linhas.sort(key=lambda linha: -linha.valores[4])  # estável: empate fica por nome
+    return linhas
