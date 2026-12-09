@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load interface %}
 {% load texto %}
 
 {% block titulo %}{{ empreendimento.nome }} — SGIS{% endblock %}
@@ -18,11 +19,7 @@
       <p class="text-slate-500 mt-1 text-sm">{{ empreendimento.get_tipo_display }}</p>
     </div>
     <div class="flex flex-wrap items-center gap-3">
-      {% if empreendimento.ativo %}
-        <span class="px-2.5 py-1 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-800">Ativo</span>
-      {% else %}
-        <span class="px-2.5 py-1 text-xs font-semibold rounded-full bg-slate-200 text-slate-700">Desativado</span>
-      {% endif %}
+      {% selo empreendimento %}
       {% if e_is %}
         <a href="{% url 'empreendimentos:editar' empreendimento.pk %}" class="py-1.5 px-3 text-xs font-semibold text-slate-700 border border-slate-300 rounded-lg hover:bg-slate-50 transition duration-150">Editar</a>
         <form method="post" action="{% url 'empreendimentos:situacao' empreendimento.pk empreendimento.ativo|yesno:'desativar,reativar' %}">
@@ -74,10 +71,10 @@
             {% if contato.responsavel or contato.provisorio %}
               <div class="mt-1 flex flex-wrap gap-2">
                 {% if contato.responsavel %}
-                  <span class="px-2 py-0.5 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-800">Responsável</span>
+                  {% selo 'contato' 'responsavel' %}
                 {% endif %}
                 {% if contato.provisorio %}
-                  <span class="px-2 py-0.5 text-xs font-semibold rounded-full bg-amber-100 text-amber-800">Provisório</span>
+                  {% selo 'contato' 'provisorio' %}
                 {% endif %}
               </div>
             {% endif %}
@@ -139,15 +136,7 @@
               · inscrito em {{ inscricao.inscrito_em|date:"d/m/Y" }}
             </p>
           </div>
-          {% if inscricao.status == 'ativa' %}
-            <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-800">{{ inscricao.rotulo_status }}</span>
-          {% elif inscricao.status == 'pausada' %}
-            <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-800">{{ inscricao.rotulo_status }}</span>
-          {% elif inscricao.status == 'concluida' %}
-            <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-sky-100 text-sky-800">{{ inscricao.rotulo_status }}</span>
-          {% else %}
-            <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-slate-200 text-slate-700">{{ inscricao.rotulo_status }}</span>
-          {% endif %}
+          {% selo inscricao %}
         </article>
       {% empty %}
         <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">

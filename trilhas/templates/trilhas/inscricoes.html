@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load interface %}
 
 {% block titulo %}Inscrições — SGIS{% endblock %}
 
@@ -15,11 +16,7 @@
       <a href="{% url 'trilhas:inscricoes_lote' %}" class="text-sm font-semibold text-is-azul hover:underline">Inscrever vários de uma vez</a>
     </div>
 
-    {% if form.non_field_errors %}
-      <div class="mt-4 p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700" role="alert">
-        {% for erro in form.non_field_errors %}<p>{{ erro }}</p>{% endfor %}
-      </div>
-    {% endif %}
+    {% include "partials/erros_formulario.html" %}
 
     <form method="post" novalidate class="mt-4 grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
       {% csrf_token %}
@@ -27,9 +24,7 @@
         <div>
           <label for="{{ campo.id_for_label }}" class="block text-sm font-semibold text-slate-700 mb-1.5">{{ campo.label|capfirst }}</label>
           {{ campo }}
-          {% if campo.errors %}
-            <p class="text-xs text-red-600 font-medium mt-1.5">{{ campo.errors.0 }}</p>
-          {% endif %}
+          {% include "partials/erro_campo.html" with campo=campo %}
         </div>
       {% endfor %}
       <button type="submit" class="py-2.5 px-4 bg-is-azul hover:bg-is-roxo text-white text-sm font-semibold rounded-lg shadow-md shadow-is-azul/20 active:scale-[0.99] transition duration-150 cursor-pointer">
@@ -58,15 +53,7 @@
               <a href="{% url 'trilhas:etapa' inscricao.empreendimento.pk %}" class="mt-2 inline-block text-xs font-semibold text-is-azul hover:underline">Etapa do empreendimento</a>
             </div>
 
-            {% if inscricao.status == 'ativa' %}
-              <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-800">{{ inscricao.rotulo_status }}</span>
-            {% elif inscricao.status == 'pausada' %}
-              <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-800">{{ inscricao.rotulo_status }}</span>
-            {% elif inscricao.status == 'concluida' %}
-              <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-sky-100 text-sky-800">{{ inscricao.rotulo_status }}</span>
-            {% else %}
-              <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-slate-200 text-slate-600">{{ inscricao.rotulo_status }}</span>
-            {% endif %}
+            {% selo inscricao %}
           </div>
 
           {% if inscricao.status == 'ativa' or inscricao.status == 'pausada' %}

@@ -1,0 +1,2 @@
+{# F11, 3.3.2: o erro junto ao campo; o id é o do aria-describedby (sgis/formularios.py). #}
+{% if campo.errors %}<div id="{{ campo.auto_id }}_erro" class="erro-campo">{% for erro in campo.errors %}<p>{{ erro }}</p>{% endfor %}</div>{% endif %}

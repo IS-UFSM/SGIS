@@ -1,0 +1,11 @@
+{# F11, plan 5: rótulo ligado ao campo, o campo, a ajuda e o erro (A-06, A-14). #}
+{% if field.use_fieldset %}
+  <fieldset>
+    {% if field.label %}<legend class="block text-sm font-semibold text-slate-700 mb-1.5">{{ field.label }}{% if field.field.required %} <span aria-hidden="true">*</span>{% endif %}</legend>{% endif %}
+{% else %}
+  {% if field.label %}<label for="{{ field.id_for_label }}" class="block text-sm font-semibold text-slate-700 mb-1.5">{{ field.label }}{% if field.field.required %} <span aria-hidden="true">*</span>{% endif %}</label>{% endif %}
+{% endif %}
+{{ field }}
+{% if field.help_text %}<p id="{{ field.auto_id }}_helptext" class="mt-1.5 text-sm text-slate-600">{{ field.help_text|safe }}</p>{% endif %}
+{% include "partials/erro_campo.html" with campo=field %}
+{% if field.use_fieldset %}</fieldset>{% endif %}

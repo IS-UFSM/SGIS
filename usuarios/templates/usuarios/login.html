@@ -16,18 +16,7 @@
       <p class="text-sm text-slate-600 mt-1">Sistema de Gestão da Incubadora Social</p>
     </div>
 
-    {% if form.non_field_errors %}
-      <div class="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700 flex flex-col gap-1" role="alert">
-        {% for erro in form.non_field_errors %}
-          <div class="flex items-center gap-2">
-            <svg class="w-4 h-4 text-red-500 shrink-0" fill="currentColor" viewBox="0 0 20 20">
-              <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd"></path>
-            </svg>
-            <span>{{ erro }}</span>
-          </div>
-        {% endfor %}
-      </div>
-    {% endif %}
+    {% include "partials/erros_formulario.html" %}
 
     <form method="post" novalidate class="space-y-5">
       {% csrf_token %}
@@ -37,11 +26,7 @@
           {{ form.email.label }}
         </label>
         {{ form.email }}
-        {% if form.email.errors %}
-          <p class="text-xs text-red-600 font-medium mt-1.5 flex items-center gap-1">
-            <span>{{ form.email.errors.0 }}</span>
-          </p>
-        {% endif %}
+        {% include "partials/erro_campo.html" with campo=form.email %}
       </div>
 
       <div>
@@ -51,11 +36,7 @@
           </label>
         </div>
         {% include 'usuarios/_campo_senha.html' with campo=form.senha %}
-        {% if form.senha.errors %}
-          <p class="text-xs text-red-600 font-medium mt-1.5 flex items-center gap-1">
-            <span>{{ form.senha.errors.0 }}</span>
-          </p>
-        {% endif %}
+        {% include "partials/erro_campo.html" with campo=form.senha %}
       </div>
 
       <button type="submit" class="w-full mt-2 py-3 px-4 bg-is-azul hover:bg-is-roxo text-white font-semibold rounded-lg shadow-md shadow-is-azul/20 active:scale-[0.99] transition duration-150 cursor-pointer">

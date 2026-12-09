@@ -63,3 +63,44 @@ def contraste(frente, fundo):
     """Razão de contraste do WCAG entre duas cores `#RRGGBB`."""
     claro, escuro = sorted((_luminancia(frente), _luminancia(fundo)), reverse=True)
     return (claro + 0.05) / (escuro + 0.05)
+
+
+# F11, 3.1.4 e 3.5.3 (plan, seção 6): o mesmo status tem o mesmo selo em toda tela, sempre
+# com texto. Cada tom é texto escuro sobre fundo claro; as cores estão aqui para o teste
+# de contraste (A-11), e as classes, para o template.
+TONS = {
+    'sucesso': {'texto': '#166534', 'fundo': '#F0FDF4', 'classes': 'bg-green-50 text-green-800 border border-green-700'},
+    'aviso': {'texto': '#78350F', 'fundo': '#FFFBEB', 'classes': 'bg-amber-50 text-amber-900 border border-amber-600'},
+    'neutro': {'texto': '#334155', 'fundo': '#F1F5F9', 'classes': 'bg-slate-100 text-slate-700 border border-slate-400'},
+    'perigo': {'texto': '#991B1B', 'fundo': '#FEF2F2', 'classes': 'bg-red-50 text-red-800 border border-red-600'},
+    'destaque': {'texto': '#00008F', 'fundo': '#EFF6FF', 'classes': 'bg-blue-50 text-is-azul border border-is-azul'},
+}
+
+# (tipo, status) → (texto, tom). Quando o objeto tem um rótulo próprio (a inscrição distingue
+# a desistência, F4 11.2), o texto vem dele; o daqui é o padrão.
+SELOS = {
+    ('inscricao', 'ativa'): ('Ativa', 'sucesso'),
+    ('inscricao', 'pausada'): ('Pausada', 'aviso'),
+    ('inscricao', 'concluida'): ('Concluída', 'destaque'),
+    ('inscricao', 'cancelada'): ('Cancelada', 'neutro'),
+    ('trilha', 'rascunho'): ('Rascunho', 'aviso'),
+    ('trilha', 'publicada'): ('Publicada', 'sucesso'),
+    ('trilha', 'arquivada'): ('Arquivada', 'neutro'),
+    ('conta', 'ativa'): ('Ativa', 'sucesso'),
+    ('conta', 'desativada'): ('Desativada', 'neutro'),
+    ('empreendimento', 'ativo'): ('Ativo', 'sucesso'),
+    ('empreendimento', 'desativado'): ('Desativado', 'neutro'),
+    ('contato', 'responsavel'): ('Responsável', 'sucesso'),
+    ('contato', 'provisorio'): ('Provisório', 'aviso'),
+    ('execucao', 'pendente'): ('Pendente', 'neutro'),
+    ('execucao', 'aguardando'): ('Aguardando validação', 'destaque'),
+    ('execucao', 'devolvida'): ('Devolvida', 'aviso'),
+    ('execucao', 'concluida'): ('Concluída', 'sucesso'),
+    ('execucao', 'atrasada'): ('Atrasada', 'perigo'),
+    ('situacao', 'atencao'): ('Atenção', 'perigo'),
+    ('situacao', 'em_dia'): ('Em dia', 'sucesso'),
+    ('situacao', 'sem_atividades'): ('Sem atividades', 'neutro'),
+    ('situacao', 'concluido'): ('Concluído', 'destaque'),
+    ('banner', 'ativo'): ('Ativo', 'sucesso'),
+    ('banner', 'desativado'): ('Desativado', 'neutro'),
+}

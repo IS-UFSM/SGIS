@@ -13,22 +13,19 @@
   </div>
 
 
+  {% include "partials/erros_formulario.html" %}
   <form method="post" novalidate class="mt-6 bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm space-y-6">
     {% csrf_token %}
 
     <div>
       <label for="{{ form.trilha.id_for_label }}" class="block text-sm font-semibold text-slate-700 mb-1.5">{{ form.trilha.label }}</label>
       {{ form.trilha }}
-      {% if form.trilha.errors %}
-        <p class="text-xs text-red-600 font-medium mt-1.5">{{ form.trilha.errors.0 }}</p>
-      {% endif %}
+      {% include "partials/erro_campo.html" with campo=form.trilha %}
     </div>
 
     <fieldset>
       <legend class="block text-sm font-semibold text-slate-700 mb-1.5">{{ form.empreendimentos.label }}</legend>
-      {% if form.empreendimentos.errors %}
-        <p class="text-xs text-red-600 font-medium mb-2">{{ form.empreendimentos.errors.0 }}</p>
-      {% endif %}
+      {% include "partials/erro_campo.html" with campo=form.empreendimentos %}
       <div class="divide-y divide-slate-100 border border-slate-200 rounded-lg">
         {% for empreendimento in ativos %}
           <label class="flex items-center gap-3 px-4 py-2.5 text-sm text-slate-800 hover:bg-slate-50 cursor-pointer">

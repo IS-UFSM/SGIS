@@ -6,13 +6,12 @@
 
   {% if pode_escrever_prontuario %}
     {% if empreendimento.ativo %}
+      {% include "partials/erros_formulario.html" with form=nota_form %}
       <form method="post" action="{% url 'empreendimentos:nota_criar' empreendimento.pk %}" class="mt-3 bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm" novalidate>
         {% csrf_token %}
         <label for="{{ nota_form.texto.id_for_label }}" class="block text-sm font-semibold text-slate-700 mb-1.5">{{ nota_form.texto.label }}</label>
         {{ nota_form.texto }}
-        {% if nota_form.texto.errors %}
-          <p class="text-xs text-red-600 font-medium mt-1.5">{{ nota_form.texto.errors.0 }}</p>
-        {% endif %}
+        {% include "partials/erro_campo.html" with campo=nota_form.texto %}
         <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
           <p class="text-xs text-slate-500">A conta do empreendimento também lê o prontuário.</p>
           <button type="submit" class="py-2.5 px-4 bg-is-azul hover:bg-is-roxo text-white text-sm font-semibold rounded-lg shadow-md shadow-is-azul/20 transition duration-150 cursor-pointer">Registrar nota</button>

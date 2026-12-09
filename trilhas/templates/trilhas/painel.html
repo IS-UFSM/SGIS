@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load interface %}
 
 {% block titulo %}Painel — SGIS{% endblock %}
 
@@ -34,15 +35,7 @@
             <h2 class="font-semibold text-slate-900"><a href="{% url 'empreendimentos:perfil' item.empreendimento.pk %}" class="hover:text-is-roxo hover:underline">{{ item.empreendimento.nome }}</a></h2>
             <p class="mt-1 text-sm text-slate-500">Etapa: {{ item.rotulo_etapa }}{% if not item.empreendimento.ativo %} · desativado{% endif %}</p>
           </div>
-          {% if item.situacao == 'atencao' %}
-            <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-red-100 text-red-800">{{ item.rotulo_situacao }}</span>
-          {% elif item.situacao == 'em_dia' %}
-            <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-800">{{ item.rotulo_situacao }}</span>
-          {% elif item.situacao == 'sem_atividades' %}
-            <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-slate-200 text-slate-700">{{ item.rotulo_situacao }}</span>
-          {% else %}
-            <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-sky-100 text-sky-800">{{ item.rotulo_situacao }}</span>
-          {% endif %}
+          {% selo 'situacao' item.situacao item.rotulo_situacao %}
         </div>
 
         <ul class="mt-4 divide-y divide-slate-100 border-t border-slate-100">
