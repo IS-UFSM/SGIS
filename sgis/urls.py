@@ -21,5 +21,6 @@ urlpatterns = [
     path('conta/senha/', views.trocar_senha_view, name='trocar_senha'),
     path('empreendimentos/', include('empreendimentos.urls')),
     path('trilhas/', include('trilhas.urls')),
+    path('banners/', include('banners.urls')),
     path('', views.home_view, name='home'),
 ]

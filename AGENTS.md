@@ -36,6 +36,7 @@ Instruções para agentes de IA (Claude Code, OpenCode e outros) que trabalham n
 | `usuarios/` | Model `Usuario` (login por e-mail, campo `papel`), login/logout, cadastro pela IS, decorator `papel_requerido`, comando `popular_banco` |
 | `empreendimentos/` | Model `Empreendimento` (campo `representante` → empreendedor) |
 | `trilhas/` | Models `Trilha` e `Inscricao`, signal de inscrição automática na pré-incubação, views de trilhas e inscrições |
+| `banners/` | Model `Banner` (imagem guardada no banco), regras de público por papel, rota que serve a imagem (F10) |
 
 ## Comandos
 

@@ -1,0 +1,226 @@
+"""F10 · Banners — T1: banner com imagem no banco (BAN-01, BAN-02, BAN-06, RN-16)."""
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import IntegrityError, transaction
+from django.test import TestCase
+from django.urls import reverse
+
+from usuarios.models import Usuario
+
+from .forms import BannerForm
+from .models import Banner
+
+SENHA = 'senha-forte-123'
+
+
+def png(tamanho=500 * 1024):
+    """Bytes que começam como PNG, do tamanho pedido."""
+    cabecalho = b'\x89PNG\r\n\x1a\n'
+    return cabecalho + b'\x00' * (tamanho - len(cabecalho))
+
+
+def jpeg(tamanho=1000):
+    return b'\xff\xd8\xff\xe0' + b'\x00' * (tamanho - 4)
+
+
+def arquivo(nome, dados, tipo='image/png'):
+    return SimpleUploadedFile(nome, dados, content_type=tipo)
+
+
+def dados_validos(**extra):
+    dados = {
+        'titulo': 'Feira de economia solidária',
+        'texto_alternativo': 'Cartaz da feira, com a data 15/12',
+        'link': 'https://www.ufsm.br/',
+        'ordem': 1,
+        'para_empreendedores': 'on',
+    }
+    dados.update(extra)
+    return dados
+
+
+def criar_usuario(email, papel):
+    return Usuario.objects.create_user(email, email.split('@')[0], SENHA, papel=papel)
+
+
+class Base(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.is_ = criar_usuario('f10-is@teste.com', Usuario.Papel.IS)
+        cls.professor = criar_usuario('f10-prof@teste.com', Usuario.Papel.PROFESSOR)
+        cls.empreendedor = criar_usuario('f10-emp@teste.com', Usuario.Papel.EMPREENDEDOR)
+        cls.admin = criar_usuario('f10-admin@teste.com', Usuario.Papel.ADMIN)
+
+    def criar_banner(self, **campos):
+        padrao = {
+            'imagem': png(2000), 'imagem_tipo': 'image/png', 'titulo': 'Aviso',
+            'texto_alternativo': 'Aviso', 'criado_por': self.is_,
+        }
+        padrao.update(campos)
+        if not any(padrao.get(c) for c in ('para_empreendedores', 'para_professores', 'para_is')):
+            padrao['para_empreendedores'] = True
+        return Banner.objects.create(**padrao)
+
+
+class FormularioTests(Base):
+    def form(self, dados=None, imagem=None, instancia=None):
+        arquivos = {'imagem': imagem} if imagem is not None else {}
+        return BannerForm(dados or dados_validos(), arquivos, instance=instancia)
+
+    def test_a01_png_de_500kb_e_aceito_com_o_tipo(self):
+        """A-01 (BAN-01): imagem PNG de 500 KB, título, alt, link e público são aceitos."""
+        form = self.form(imagem=arquivo('feira.png', png()))
+        self.assertTrue(form.is_valid(), form.errors)
+        banner = form.save(commit=False)
+        banner.criado_por = self.is_
+        banner.save()
+        banner.refresh_from_db()
+        self.assertEqual(banner.imagem_tipo, 'image/png')
+        self.assertEqual(len(bytes(banner.imagem)), 500 * 1024)
+        self.assertTrue(banner.ativo)
+
+    def test_jpeg_e_aceito(self):
+        """3.1.1: JPG também é aceito."""
+        form = self.form(imagem=arquivo('foto.jpg', jpeg(), 'image/jpeg'))
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.save(commit=False).imagem_tipo, 'image/jpeg')
+
+    def test_a02_sem_imagem_titulo_ou_alt_recusa(self):
+        """A-02 (BAN-01): imagem, título e texto alternativo são obrigatórios."""
+        self.assertTrue(self.form().has_error('imagem', 'required'))
+        for campo in ('titulo', 'texto_alternativo'):
+            with self.subTest(campo=campo):
+                form = self.form(dados_validos(**{campo: ''}), arquivo('a.png', png(1000)))
+                self.assertTrue(form.has_error(campo, 'required'))
+
+    def test_a03_recusa_mais_de_1mb_gif_e_texto_renomeado(self):
+        """A-03 (3.1.2): 1,5 MB, GIF e texto com nome .png são recusados pelo conteúdo."""
+        casos = {
+            'grande_demais': arquivo('grande.png', png(int(1.5 * 1024 * 1024))),
+            'gif': arquivo('anima.gif', b'GIF89a' + b'\x00' * 100, 'image/gif'),
+            'texto': arquivo('falso.png', b'isto nao e uma imagem', 'image/png'),
+        }
+        codigos = {'grande_demais': 'grande_demais', 'gif': 'tipo_invalido', 'texto': 'tipo_invalido'}
+        for caso, envio in casos.items():
+            with self.subTest(caso=caso):
+                form = self.form(imagem=envio)
+                self.assertFalse(form.is_valid())
+                self.assertTrue(form.has_error('imagem', codigos[caso]))
+
+    def test_exatamente_1mb_e_aceito(self):
+        """3.1.1: o limite é até 1 MB, inclusive."""
+        self.assertTrue(self.form(imagem=arquivo('limite.png', png(1024 * 1024))).is_valid())
+
+    def test_a04_sem_publico_recusa(self):
+        """A-04 (BAN-06): sem nenhum público marcado, o form recusa."""
+        dados = dados_validos()
+        del dados['para_empreendedores']
+        form = self.form(dados, arquivo('a.png', png(1000)))
+        self.assertFalse(form.is_valid())
+        self.assertTrue(form.has_error('__all__', 'sem_publico'))
+
+    def test_a04_banco_tambem_exige_publico(self):
+        """A-04 (BAN-06): a restrição do banco garante de novo."""
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Banner.objects.create(imagem=png(100), imagem_tipo='image/png', titulo='X',
+                                  texto_alternativo='X', criado_por=self.is_)
+
+    def test_a05_link_javascript_ou_sem_http_recusado(self):
+        """A-05 (3.1.3): javascript:, ftp: e endereço sem http/https são recusados."""
+        for link in ('javascript:alert(1)', 'ftp://arquivos.ufsm.br/', 'www.ufsm.br'):
+            with self.subTest(link=link):
+                form = self.form(dados_validos(link=link), arquivo('a.png', png(1000)))
+                self.assertFalse(form.is_valid())
+                self.assertTrue(form.has_error('link'))
+
+    def test_link_http_e_vazio_aceitos(self):
+        """3.1.1 e 3.1.3: o link é opcional, e http também vale."""
+        for link in ('', 'http://www.ufsm.br/'):
+            with self.subTest(link=link):
+                self.assertTrue(self.form(dados_validos(link=link), arquivo('a.png', png(1000))).is_valid())
+
+    def test_editar_sem_imagem_nova_mantem_a_atual(self):
+        """Plan 4: ao editar, sem arquivo novo, a imagem fica."""
+        banner = self.criar_banner(imagem=jpeg(), imagem_tipo='image/jpeg')
+        form = self.form(dados_validos(titulo='Novo título'), instancia=banner)
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+        banner.refresh_from_db()
+        self.assertEqual(banner.titulo, 'Novo título')
+        self.assertEqual(bytes(banner.imagem), jpeg())
+        self.assertEqual(banner.imagem_tipo, 'image/jpeg')
+
+    def test_form_nao_tem_campos_do_servidor(self):
+        """Constituição 3.4: quem criou e a situação não vêm do formulário."""
+        for campo in ('criado_por', 'criado_em', 'desativado_em', 'imagem_tipo'):
+            self.assertNotIn(campo, BannerForm().fields)
+
+
+class ImagemTests(Base):
+    def url(self, banner):
+        return reverse('banners:imagem', args=[banner.pk])
+
+    def test_a06_imagem_no_banco_e_servida_pelo_sistema(self):
+        """A-06 (BAN-02): a imagem sai do banco, com o tipo gravado, pelo endereço do sistema."""
+        banner = self.criar_banner(imagem=jpeg(), imagem_tipo='image/jpeg', para_empreendedores=True)
+        self.client.force_login(self.empreendedor)
+        resposta = self.client.get(self.url(banner))
+        self.assertEqual(resposta.status_code, 200)
+        self.assertEqual(resposta['Content-Type'], 'image/jpeg')
+        self.assertEqual(resposta['X-Content-Type-Options'], 'nosniff')
+        self.assertEqual(resposta.content, jpeg())
+
+    def test_a07_imagem_exige_login_e_nega_quem_nao_e_publico(self):
+        """A-07 (3.2.2): sem sessão vai ao login; professor não vê banner só de empreendedores."""
+        banner = self.criar_banner(para_empreendedores=True)
+        resposta = self.client.get(self.url(banner))
+        self.assertRedirects(resposta, f"{reverse('login')}?next={self.url(banner)}",
+                             fetch_redirect_response=False)
+
+        for usuario in (self.professor, self.admin):
+            with self.subTest(papel=usuario.papel):
+                self.client.force_login(usuario)
+                self.assertEqual(self.client.get(self.url(banner)).status_code, 403)
+
+    def test_desativado_so_a_is_ve_a_imagem(self):
+        """3.4.2 e 3.7.1: o desativado sai do Início, mas a IS ainda vê a miniatura na lista."""
+        from django.utils import timezone
+        banner = self.criar_banner(para_empreendedores=True, para_is=True,
+                                   desativado_em=timezone.now())
+        self.client.force_login(self.empreendedor)
+        self.assertEqual(self.client.get(self.url(banner)).status_code, 403)
+        self.client.force_login(self.is_)
+        self.assertEqual(self.client.get(self.url(banner)).status_code, 200)
+
+    def test_imagem_so_por_get(self):
+        """A rota da imagem não aceita envio."""
+        banner = self.criar_banner()
+        self.client.force_login(self.is_)
+        self.assertEqual(self.client.post(self.url(banner)).status_code, 405)
+
+
+class RegrasTests(Base):
+    def test_a08_banners_do_inicio_por_papel_ativos_e_na_ordem(self):
+        """BAN-03, BAN-06, RN-16: cada papel vê só os ativos destinados a ele, na ordem."""
+        from django.utils import timezone
+
+        from . import regras
+        terceiro = self.criar_banner(titulo='C', ordem=3, para_is=True)
+        primeiro = self.criar_banner(titulo='A', ordem=1, para_is=True, para_professores=True)
+        segundo = self.criar_banner(titulo='B', ordem=2, para_is=True)
+        self.criar_banner(titulo='Fora', ordem=1, para_is=True, desativado_em=timezone.now())
+        so_emp = self.criar_banner(titulo='Emp', para_empreendedores=True)
+
+        self.assertEqual(list(regras.banners_do_inicio(self.is_)), [primeiro, segundo, terceiro])
+        self.assertEqual(list(regras.banners_do_inicio(self.professor)), [primeiro])
+        self.assertEqual(list(regras.banners_do_inicio(self.empreendedor)), [so_emp])
+        self.assertEqual(list(regras.banners_do_inicio(self.admin)), [])
+
+    def test_a15_so_a_is_gerencia(self):
+        """A-15 (3.8): só a IS passa por exigir_gestao."""
+        from django.core.exceptions import PermissionDenied
+
+        from . import regras
+        regras.exigir_gestao(self.is_)
+        for usuario in (self.professor, self.empreendedor, self.admin):
+            with self.subTest(papel=usuario.papel), self.assertRaises(PermissionDenied):
+                regras.exigir_gestao(usuario)

@@ -57,6 +57,7 @@ INSTALLED_APPS = [
     'usuarios',
     'empreendimentos',
     'trilhas',
+    'banners',
 ]
 
 # Modelo de usuário customizado
