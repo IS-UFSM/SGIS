@@ -4,9 +4,6 @@
 {% block titulo %}Minhas trilhas — SGIS{% endblock %}
 
 {% block conteudo %}
-{% include 'partials/header.html' %}
-
-<main class="flex-1 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 w-full">
   <div>
     <h1 class="text-2xl font-bold text-slate-900">Minhas trilhas</h1>
     <p class="text-slate-500 mt-1 text-sm">Trilhas em que a Incubadora Social inscreveu o seu empreendimento.</p>
@@ -25,7 +22,7 @@
 
       <article class="bg-white rounded-xl border border-slate-200/80 p-5 shadow-sm {% if inscricao.status == 'pausada' %}opacity-75{% endif %}">
         <div class="flex items-start justify-between gap-3">
-          <h3 class="font-semibold text-slate-900"><a href="{% url 'trilhas:detalhe' inscricao.trilha.pk %}" class="hover:text-brand hover:underline">{{ inscricao.trilha.titulo }}</a></h3>
+          <h3 class="font-semibold text-slate-900"><a href="{% url 'trilhas:detalhe' inscricao.trilha.pk %}" class="hover:text-is-roxo hover:underline">{{ inscricao.trilha.titulo }}</a></h3>
           {% if inscricao.status == 'ativa' %}
             <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-800">{{ inscricao.rotulo_status }}</span>
           {% elif inscricao.status == 'pausada' %}
@@ -65,7 +62,7 @@
 
           <article class="bg-white rounded-xl border border-slate-200/80 p-5 shadow-sm">
             <div class="flex items-start justify-between gap-3">
-              <h3 class="font-semibold text-slate-900"><a href="{% url 'trilhas:detalhe' inscricao.trilha.pk %}" class="hover:text-brand hover:underline">{{ inscricao.trilha.titulo }}</a></h3>
+              <h3 class="font-semibold text-slate-900"><a href="{% url 'trilhas:detalhe' inscricao.trilha.pk %}" class="hover:text-is-roxo hover:underline">{{ inscricao.trilha.titulo }}</a></h3>
               <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-sky-100 text-sky-800">{{ inscricao.rotulo_status }}</span>
             </div>
             {% if inscricao.trilha.descricao %}
@@ -81,5 +78,4 @@
       </div>
     </section>
   {% endif %}
-</main>
 {% endblock %}

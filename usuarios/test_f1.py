@@ -342,7 +342,7 @@ class TrocaObrigatoriaTests(TestCase):
 
         self.assertEqual(self.client.get(reverse('trocar_senha')).status_code, 200)
 
-        resposta = self.client.get(reverse('logout'))
+        resposta = self.client.post(reverse('logout'))
         self.assertRedirects(resposta, reverse('login'))
         self.assertNotIn('_auth_user_id', self.client.session)
 

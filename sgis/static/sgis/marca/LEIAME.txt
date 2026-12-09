@@ -1,0 +1,10 @@
+Marca da Incubadora Social da UFSM, arquivos oficiais (F11, 3.9.2).
+
+Origem: página de identidade visual da IS,
+https://www.ufsm.br/pro-reitorias/pre/incubadora-social/identidade-visual
+("Marca Incubadora Social – Arquivos PNG").
+
+originais/   Os arquivos como vieram do zip oficial, sem nenhuma mudança.
+marca-is-horizontal.png, marca-is-vertical.png
+             Os mesmos arquivos só sem a margem transparente em volta do
+             desenho. Nada do desenho, das cores ou da proporção foi alterado.

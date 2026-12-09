@@ -2,10 +2,9 @@
 
 {% block titulo %}Desistir da trilha — SGIS{% endblock %}
 
-{% block conteudo %}
-{% include 'partials/header.html' %}
+{% block largura %}largura-formulario{% endblock %}
 
-<main class="flex-1 max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-10 w-full">
+{% block conteudo %}
   <div class="bg-white rounded-2xl border border-red-200 p-8 shadow-sm">
     <h1 class="text-xl font-bold text-slate-900">Desistir da trilha</h1>
     <p class="mt-3 text-sm text-slate-700">
@@ -21,5 +20,4 @@
       <button type="submit" class="py-2.5 px-4 bg-red-600 hover:bg-red-700 text-white text-sm font-semibold rounded-lg shadow-md transition duration-150 cursor-pointer">Desistir da trilha</button>
     </form>
   </div>
-</main>
 {% endblock %}

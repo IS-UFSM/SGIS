@@ -1,0 +1,12 @@
+{# F11, 3.3.1: as mensagens aparecem só aqui, na primeira tela depois da ação. #}
+<div id="mensagens">
+  {% for mensagem in messages %}
+    <div class="mb-6 p-4 rounded-xl border text-sm font-medium
+                {% if mensagem.level_tag == 'error' %}bg-red-50 border-is-vermelho text-is-vermelho-texto
+                {% elif mensagem.level_tag == 'warning' %}bg-amber-50 border-amber-300 text-amber-900
+                {% else %}bg-green-50 border-is-verde text-is-verde{% endif %}"
+         role="{% if mensagem.level_tag == 'error' %}alert{% else %}status{% endif %}">
+      {{ mensagem }}
+    </div>
+  {% endfor %}
+</div>

@@ -46,8 +46,9 @@ def login_view(request):
     return render(request, 'usuarios/login.html', {'form': form})
 
 
+@require_POST
 def logout_view(request):
-    """Encerra a sessão e volta ao login."""
+    """Encerra a sessão e volta ao login. Só por POST: abrir um link não encerra a sessão (F11, A-04)."""
     logout(request)
     return redirect('login')
 

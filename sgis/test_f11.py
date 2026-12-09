@@ -1,0 +1,242 @@
+"""F11 · Interface: testes da T1 (layout e identidade) e da T2 (cabeçalho e navegação)."""
+import re
+import struct
+
+from django.conf import settings
+from django.contrib.staticfiles import finders
+from django.test import TestCase
+from django.urls import get_resolver, reverse
+from django.utils.html import escape
+
+from empreendimentos.models import Empreendimento
+from trilhas.models import Trilha
+from usuarios.models import Usuario
+
+from .interface import CORES, CORES_CLARAS, PARES_GRANDES, PARES_TEXTO, contraste
+from .navegacao import AREA_POR_ROTA, MENU
+from .tests import percorrer_rotas
+
+SENHA = 'senha-forte-123'
+ROTAS_FORA_DO_LAYOUT = {'logout', 'saude', 'robots', 'admin_login'}
+
+
+def criar_usuario(email, papel):
+    return Usuario.objects.create_user(email, email.split('@')[0].title(), SENHA, papel=papel)
+
+
+class Base(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.is_ = criar_usuario('f11-is@teste.com', Usuario.Papel.IS)
+        cls.professor = criar_usuario('f11-prof@teste.com', Usuario.Papel.PROFESSOR)
+        cls.empreendedor = criar_usuario('f11-emp@teste.com', Usuario.Papel.EMPREENDEDOR)
+        cls.empreendimento = Empreendimento.objects.create(
+            nome='Doces da Vila', tipo='Alimentação', representante=cls.empreendedor)
+        cls.trilha = Trilha.objects.create(titulo='Finanças', usuario_criador=cls.professor)
+
+    def entrar(self, usuario):
+        self.client.force_login(usuario)
+
+
+class LayoutTests(Base):
+    """T1: estrutura única, cores, fonte e marca da IS."""
+
+    def test_a01_toda_tela_autenticada_usa_o_layout_comum(self):
+        """A-01 (3.1.1): cabeçalho, conteúdo e mensagens em toda tela HTML, de todo papel."""
+        rotas = [
+            (nome, caminho) for nome, caminho in percorrer_rotas(get_resolver().url_patterns)
+            if nome and not nome.startswith('admin') and nome not in ROTAS_FORA_DO_LAYOUT
+        ]
+        for usuario in (self.is_, self.professor, self.empreendedor):
+            self.entrar(usuario)
+            for nome, caminho in rotas:
+                resposta = self.client.get(caminho)
+                if resposta.status_code not in (200, 403, 404):
+                    continue
+                if 'text/html' not in resposta.get('Content-Type', ''):
+                    continue
+                with self.subTest(papel=usuario.papel, rota=nome, status=resposta.status_code):
+                    html = resposta.content.decode()
+                    self.assertIn('<header', html)
+                    self.assertIn('id="conteudo"', html)
+                    self.assertIn('id="mensagens"', html)
+                    self.assertEqual(html.count('<main'), 1)
+                    self.assertIn('lang="pt-BR"', html)
+
+    def test_largura_e_uma_das_duas(self):
+        """3.1.2: a tela escolhe só entre a largura de lista e a de formulário."""
+        self.entrar(self.is_)
+        lista = self.client.get(reverse('empreendimentos:lista')).content.decode()
+        formulario = self.client.get(reverse('criar_usuario')).content.decode()
+        self.assertRegex(lista, r'<main id="conteudo"[^>]*class="largura-lista"')
+        self.assertRegex(formulario, r'<main id="conteudo"[^>]*class="largura-formulario"')
+
+    def test_mensagem_aparece_uma_vez_no_layout(self):
+        """3.3.1: a mensagem vem da área do layout, sem repetir na tela."""
+        self.entrar(self.is_)
+        resposta = self.client.post(
+            reverse('alterar_conta', args=[self.professor.pk, 'desativar']), follow=True)
+        html = resposta.content.decode()
+        mensagens = list(resposta.context['messages'])
+        self.assertTrue(mensagens)
+        self.assertEqual(html.count(escape(str(mensagens[0]))), 1)
+
+    def test_a11_contraste_dos_pares_de_cor(self):
+        """A-11 (3.5.1): texto com 4,5 : 1; bordas, ícones e foco com 3 : 1."""
+        for frente, fundo, minimo in PARES_TEXTO + PARES_GRANDES:
+            with self.subTest(frente=frente, fundo=fundo):
+                self.assertGreaterEqual(round(contraste(CORES[frente], CORES[fundo]), 1), minimo)
+
+    def test_a19_cores_claras_fora_de_texto_e_foco(self):
+        """A-19 (3.9.3, 3.9.4): cores claras nunca em texto, borda ou foco."""
+        usadas = {cor for frente, fundo, _ in PARES_TEXTO + PARES_GRANDES for cor in (frente, fundo)}
+        self.assertFalse(usadas & CORES_CLARAS)
+        with open(settings.BASE_DIR / 'sgis' / 'templates' / 'base.html', encoding='utf-8') as arquivo:
+            base = arquivo.read()
+        for cor in CORES_CLARAS:
+            for prefixo in ('text-', 'border-', 'outline-', 'ring-'):
+                self.assertNotIn(prefixo + cor, base)
+        self.assertNotIn('brand', base)
+
+    def test_cores_do_base_iguais_as_de_interface(self):
+        """Plan 2.1: o tailwind.config e sgis/interface.py têm os mesmos valores."""
+        with open(settings.BASE_DIR / 'sgis' / 'templates' / 'base.html', encoding='utf-8') as arquivo:
+            base = arquivo.read()
+        do_base = dict(re.findall(r"'(is-[a-z-]+)': '(#[0-9A-Fa-f]{6})'", base))
+        do_python = {nome: cor for nome, cor in CORES.items() if nome.startswith('is-')}
+        self.assertEqual(do_base, do_python)
+
+    def test_fonte_servida_pelo_sistema_com_licenca(self):
+        """Plan 2.2: Open Sans em sgis/static, sem CDN, com a licença."""
+        for peso in (400, 600, 700):
+            self.assertTrue(finders.find(f'sgis/fontes/open-sans-latin-{peso}-normal.woff2'))
+        self.assertTrue(finders.find('sgis/fontes/OFL.txt'))
+
+    def test_a18_marca_oficial_no_cabecalho_e_no_login_com_tamanho_minimo(self):
+        """A-18 (3.9.2): marca oficial, sem distorção e acima do mínimo digital."""
+        casos = [
+            ('marca-is-horizontal.png', (101, 29), self.is_, reverse('home')),
+            ('marca-is-vertical.png', (83, 54), None, reverse('login')),
+        ]
+        for arquivo, (minimo_l, minimo_a), usuario, url in casos:
+            with self.subTest(arquivo=arquivo):
+                with open(finders.find(f'sgis/marca/{arquivo}'), 'rb') as imagem:
+                    cabecalho = imagem.read(24)
+                largura_real, altura_real = struct.unpack('>II', cabecalho[16:24])
+                if usuario:
+                    self.entrar(usuario)
+                else:
+                    self.client.logout()
+                html = self.client.get(url).content.decode()
+                tag = re.search(rf'<img src="[^"]*{arquivo}"[^>]*>', html, re.S).group(0)
+                self.assertIn('alt="Incubadora Social UFSM"', tag)
+                largura = int(re.search(r'width="(\d+)"', tag).group(1))
+                altura = int(re.search(r'height="(\d+)"', tag).group(1))
+                self.assertGreaterEqual(largura, minimo_l)
+                self.assertGreaterEqual(altura, minimo_a)
+                # sem distorção: a proporção da tela é a do arquivo
+                self.assertAlmostEqual(largura / altura, largura_real / altura_real, delta=0.02)
+        self.assertNotIn('>SGIS<', html)
+
+
+class NavegacaoTests(Base):
+    """T2: menu por papel, área atual, voltar, Sair e atalhos."""
+
+    def itens_do_menu(self, html):
+        nav = re.search(r'<nav id="menu".*?</nav>', html, re.S).group(0)
+        return re.findall(r'<a href="([^"]+)"([^>]*)>\s*([^<]+?)\s*</a>', nav)
+
+    def test_a02_menu_so_com_destinos_do_papel_e_um_item_atual(self):
+        """A-02 (3.2.1, 3.2.2): só os destinos do papel, um item atual com aria-current."""
+        casos = [
+            (self.is_, reverse('trilhas:todas'), 'Trilhas'),
+            (self.professor, reverse('trilhas:minhas'), 'Minhas trilhas'),
+            (self.empreendedor, reverse('trilhas:inscritas'), 'Minhas trilhas'),
+        ]
+        for usuario, url, atual in casos:
+            with self.subTest(papel=usuario.papel):
+                self.entrar(usuario)
+                itens = self.itens_do_menu(self.client.get(url).content.decode())
+                rotulos = [rotulo for _, _, rotulo in itens if rotulo != 'Minha conta']
+                self.assertEqual(rotulos, [rotulo for rotulo, _, _ in MENU[usuario.papel]])
+                marcados = [rotulo for _, atributos, rotulo in itens if 'aria-current="page"' in atributos]
+                self.assertEqual(marcados, [atual])
+                self.assertNotIn('Nova trilha', rotulos)
+
+    def test_a02_area_sem_item_nao_marca_nada(self):
+        """3.2.2: uma rota sem área conhecida não marca nenhum item."""
+        self.entrar(self.is_)
+        resposta = self.client.get('/nao-existe/')  # 404 fora de qualquer rota
+        nav = re.search(r'<nav id="menu".*?</nav>', resposta.content.decode(), re.S).group(0)
+        self.assertNotIn('aria-current', nav)
+
+    def test_toda_area_do_menu_tem_rota_no_mapa(self):
+        """Plan 4.1: cada destino do menu marca a própria área."""
+        for itens in MENU.values():
+            for _, rota, area in itens:
+                with self.subTest(rota=rota):
+                    valor = AREA_POR_ROTA[rota]
+                    self.assertIn(area, valor.values() if isinstance(valor, dict) else [valor])
+
+    def test_a03_voltar_leva_a_area_de_origem(self):
+        """A-03 (3.2.3): o detalhe e o formulário de trilha voltam à lista do papel, não ao Início."""
+        casos = [
+            (self.empreendedor, reverse('trilhas:detalhe', args=[self.trilha.pk]), reverse('trilhas:inscritas')),
+            (self.is_, reverse('trilhas:detalhe', args=[self.trilha.pk]), reverse('trilhas:todas')),
+            (self.is_, reverse('trilhas:criar'), reverse('trilhas:todas')),
+            (self.professor, reverse('trilhas:criar'), reverse('trilhas:minhas')),
+            (self.is_, reverse('criar_usuario'), reverse('contas')),
+        ]
+        from trilhas.models import Inscricao
+        Inscricao.objects.get_or_create(empreendimento=self.empreendimento, trilha=self.trilha)
+        self.trilha.status = Trilha.Status.PUBLICADA
+        self.trilha.save()
+        for usuario, url, destino in casos:
+            with self.subTest(papel=usuario.papel, url=url):
+                self.entrar(usuario)
+                resposta = self.client.get(url)
+                self.assertEqual(resposta.status_code, 200)
+                html = resposta.content.decode()
+                inicio_main = html.index('id="conteudo"')
+                voltar = re.search(r'<a href="([^"]+)"[^>]*>\s*<span aria-hidden="true">&larr;</span>', html[inicio_main:])
+                self.assertIsNotNone(voltar)
+                self.assertEqual(voltar.group(1), destino)
+
+    def test_a04_sair_por_get_nao_encerra_a_sessao(self):
+        """A-04 (3.2.5, RNF-01): abrir o endereço de saída não encerra a sessão."""
+        self.entrar(self.empreendedor)
+        resposta = self.client.get(reverse('logout'))
+        self.assertEqual(resposta.status_code, 405)
+        self.assertIn('_auth_user_id', self.client.session)
+
+    def test_a04_sair_por_post_encerra(self):
+        """A-04: o botão Sair envia um formulário e encerra a sessão."""
+        self.entrar(self.empreendedor)
+        html = self.client.get(reverse('trilhas:inscritas')).content.decode()
+        self.assertRegex(html, r'<form method="post" action="%s">\s*<input type="hidden" name="csrfmiddlewaretoken"'
+                         % re.escape(reverse('logout')))
+        self.assertNotRegex(html, r'<a [^>]*href="%s"' % re.escape(reverse('logout')))
+        resposta = self.client.post(reverse('logout'))
+        self.assertRedirects(resposta, reverse('login'))
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_menu_recolhivel_no_celular_com_conta_e_sair(self):
+        """3.4.1, 3.2.4: no celular, o menu, Minha conta e Sair ficam num <details>."""
+        self.entrar(self.empreendedor)
+        html = self.client.get(reverse('trilhas:inscritas')).content.decode()
+        details = re.search(r'<details data-menu.*?</details>', html, re.S).group(0)
+        self.assertIn('Menu', details)
+        self.assertIn('Minha conta', details)
+        self.assertIn(reverse('logout'), details)
+        self.assertIn(reverse('empreendimentos:perfil', args=[self.empreendimento.pk]), details)
+
+    def test_a20_atalhos_e_link_ir_para_o_conteudo(self):
+        """A-20 (3.5.7): Alt + 1 no conteúdo, Alt + 2 no menu e o link "Ir para o conteúdo"."""
+        self.entrar(self.is_)
+        html = self.client.get(reverse('home')).content.decode()
+        self.assertRegex(html, r'<a href="#conteudo" class="pular-para-conteudo">Ir para o conteúdo</a>')
+        self.assertRegex(html, r'<main id="conteudo" tabindex="-1" accesskey="1"')
+        self.assertRegex(html, r'<nav id="menu"[^>]*accesskey="2"')
+        self.assertIn("evento.key === '2'", html)
+        # o link vem antes do cabeçalho, como primeiro item do teclado
+        self.assertLess(html.index('Ir para o conteúdo'), html.index('<header'))
