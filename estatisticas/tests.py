@@ -1,0 +1,214 @@
+"""Testes da F9 · Estatísticas da IS (specs/F9-estatisticas/). Cada teste cita o critério que cobre."""
+
+from datetime import timedelta
+
+from django.test import TestCase
+from django.utils import timezone
+
+from empreendimentos.models import Empreendimento
+from trilhas import regras, regras_execucao
+from trilhas.models import AtividadeTrilha, Execucao, HistoricoExecucao, Inscricao, Trilha
+from usuarios.models import Usuario
+
+from . import calculos
+
+
+def criar_usuario(email, papel, ativo=True):
+    usuario = Usuario.objects.create_user(email, email.split('@')[0], 'senha-forte-123', papel=papel)
+    if not ativo:
+        Usuario.objects.filter(pk=usuario.pk).update(is_active=False)
+    return usuario
+
+
+class Base(TestCase):
+    """A IS, um professor com uma trilha publicada e as trilhas de etapa da migração."""
+
+    def setUp(self):
+        self.hoje = timezone.localdate()
+        # A pré-incubação da migração em rascunho: nenhuma inscrição automática (INS-02).
+        Trilha.objects.exclude(etapa='').update(status=Trilha.Status.RASCUNHO)
+        self.is_ = criar_usuario('is@ufsm.br', Usuario.Papel.IS)
+        self.professor = criar_usuario('prof@ufsm.br', Usuario.Papel.PROFESSOR)
+
+    def trilha(self, titulo='Precificação', dono=None, atividades=('Um',), **extra):
+        dono = dono or self.professor
+        trilha = Trilha.objects.create(titulo=titulo, usuario_criador=dono)
+        for nome in atividades:
+            regras.acrescentar_atividade(trilha, dono, {'titulo': nome, **extra})
+        regras.publicar(trilha, dono)
+        trilha.refresh_from_db()
+        return trilha
+
+    def empreendimento(self, nome, **extra):
+        conta = criar_usuario(f'{nome.lower().replace(" ", "")}@emp.com', Usuario.Papel.EMPREENDEDOR)
+        return Empreendimento.objects.create(nome=nome, tipo='Artesanato', representante=conta, **extra)
+
+    def inscrever(self, empreendimento, trilha):
+        return regras.inscrever(empreendimento, trilha, self.is_)
+
+    def etapa(self, empreendimento, etapa, status=Inscricao.Status.ATIVA):
+        return Inscricao.objects.create(
+            empreendimento=empreendimento, trilha=Trilha.objects.get(etapa=etapa), status=status,
+        )
+
+
+class ContasTests(Base):
+    def test_a01_contas_por_papel_e_situacao_sem_admin(self):
+        """A-01 (EST-01): 2 professores ativos, 1 desativado e 3 empreendedores; o admin não entra."""
+        criar_usuario('prof2@ufsm.br', Usuario.Papel.PROFESSOR)
+        criar_usuario('prof3@ufsm.br', Usuario.Papel.PROFESSOR, ativo=False)
+        for numero in range(3):
+            criar_usuario(f'emp{numero}@emp.com', Usuario.Papel.EMPREENDEDOR)
+        criar_usuario('admin@ufsm.br', Usuario.Papel.ADMIN)
+
+        linhas = {rotulo: (ativas.valor, desativadas.valor) for rotulo, ativas, desativadas in calculos.contas()}
+        contas_is = Usuario.objects.filter(papel=Usuario.Papel.IS).count()  # a da migração usuarios/0002 e a do setUp
+        self.assertEqual(linhas, {
+            'Incubadora Social': (contas_is, 0), 'Professor': (2, 1), 'Empreendedor': (3, 0),
+        })
+        self.assertNotIn('Administrador', linhas)
+
+
+class EmpreendimentosTests(Base):
+    def test_a02_empreendimentos_por_etapa_concluidos_e_desativado_fora(self):
+        """A-02 (EST-01): um em cada etapa, um sem etapa, um que concluiu e um desativado."""
+        etapa = Trilha.Etapa
+        self.etapa(self.empreendimento('Pré'), etapa.PRE_INCUBACAO)
+        self.etapa(self.empreendimento('Inc'), etapa.INCUBACAO, Inscricao.Status.PAUSADA)
+        self.etapa(self.empreendimento('Des'), etapa.DESINCUBACAO)
+        self.empreendimento('Sem')
+        concluiu = self.empreendimento('Concluiu')
+        self.etapa(concluiu, etapa.DESINCUBACAO, Inscricao.Status.CONCLUIDA)
+        fora = self.empreendimento('Fora', desativado_em=timezone.now())
+        self.etapa(fora, etapa.INCUBACAO)
+
+        numeros = calculos.empreendimentos()
+        self.assertEqual([n.valor for n in numeros['situacao']], [5, 1])
+        self.assertEqual(
+            {n.rotulo: n.valor for n in numeros['por_etapa']},
+            {'Pré-incubação': 1, 'Incubação': 1, 'Desincubação': 1, 'Sem etapa': 2},
+        )
+        self.assertEqual(numeros['concluiram'].valor, 1)
+
+    def test_incubacao_concluida_em_consulta_igual_a_funcao(self):
+        """Plano, seção 3: `anotar_incubacao_concluida` diz o mesmo que `incubacao_concluida`."""
+        etapa, status = Trilha.Etapa, Inscricao.Status
+        casos = {
+            'Nada': [],
+            'Concluiu': [(etapa.INCUBACAO, status.CONCLUIDA), (etapa.DESINCUBACAO, status.CONCLUIDA)],
+            'Em andamento': [(etapa.DESINCUBACAO, status.ATIVA)],
+            'Pausada': [(etapa.DESINCUBACAO, status.PAUSADA)],
+            'Cancelada': [(etapa.DESINCUBACAO, status.CANCELADA)],
+            'Voltou': [(etapa.DESINCUBACAO, status.CONCLUIDA), (etapa.INCUBACAO, status.CONCLUIDA)],
+            'Só incubação': [(etapa.INCUBACAO, status.CONCLUIDA)],
+        }
+        for nome, inscricoes in casos.items():
+            empreendimento = self.empreendimento(nome)
+            for etapa_, status_ in inscricoes:
+                self.etapa(empreendimento, etapa_, status_)
+
+        anotados = regras.anotar_incubacao_concluida(Empreendimento.objects.all())
+        for empreendimento in anotados:
+            with self.subTest(empreendimento=empreendimento.nome):
+                self.assertEqual(
+                    empreendimento.incubacao_concluida, regras.incubacao_concluida(empreendimento),
+                )
+        self.assertEqual([e.nome for e in anotados if e.incubacao_concluida], ['Concluiu'])
+
+
+class InscricoesTests(Base):
+    def test_a03_inscricoes_por_trilha_com_desistencia_separada(self):
+        """A-03 (EST-01): 1 ativa, 1 pausada, 1 cancelada pela IS e 1 desistência."""
+        trilha = self.trilha()
+        self.inscrever(self.empreendimento('Ativa'), trilha)
+        regras.alterar_status(self.inscrever(self.empreendimento('Pausada'), trilha), self.is_, 'pausar')
+        regras.alterar_status(self.inscrever(self.empreendimento('Cancelada'), trilha), self.is_, 'cancelar')
+        desiste = self.inscrever(self.empreendimento('Desiste'), trilha)
+        regras.desistir(desiste, desiste.empreendimento.representante)
+
+        linhas = {t.pk: {n.rotulo: n.valor for n in numeros} for t, numeros in calculos.inscricoes()}
+        self.assertEqual(linhas[trilha.pk], {
+            'Ativas': 1, 'Pausadas': 1, 'Concluídas': 0, 'Canceladas pela IS': 1, 'Desistências': 1,
+        })
+
+
+class AtividadesTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.trilha_ = self.trilha(atividades=('A', 'B', 'C', 'D'))
+        self.inscricao = self.inscrever(self.empreendimento('Doces'), self.trilha_)
+
+    def execucoes(self, inscricao=None):
+        return list((inscricao or self.inscricao).execucoes.order_by('atividade__ordem'))
+
+    def test_a04_execucoes_por_status_atrasadas_e_taxa(self):
+        """A-04 (EST-01): uma em cada status, duas atrasadas e a taxa de 3.1.1."""
+        pendente, aguardando, devolvida, concluida = self.execucoes()
+        for execucao, status in ((aguardando, 'aguardando'), (devolvida, 'devolvida'), (concluida, 'concluida')):
+            Execucao.objects.filter(pk=execucao.pk).update(status=status)
+        ontem = self.hoje - timedelta(days=1)
+        Execucao.objects.filter(pk__in=[pendente.pk, devolvida.pk, concluida.pk]).update(prazo=ontem)
+
+        numeros = calculos.atividades()
+        self.assertEqual([n.valor for n in numeros['por_status']], [1, 1, 1, 1])
+        self.assertEqual(numeros['atrasadas'].valor, 2)  # a concluída não atrasa
+        self.assertEqual(numeros['taxa'].valor, '25%')
+
+    def test_a04_pausada_nao_atrasa_e_concluida_ou_cancelada_fica_fora(self):
+        """3.1.1 e 3.1.2 (RN-07; decisão 7.1): só ativas e pausadas; pausada sem atraso."""
+        Execucao.objects.filter(inscricao=self.inscricao).update(prazo=self.hoje - timedelta(days=1))
+        regras.alterar_status(self.inscricao, self.is_, 'pausar')
+        outra = self.inscrever(self.empreendimento('Horta'), self.trilha_)
+        outra.execucoes.update(status=Execucao.Status.CONCLUIDA)
+        regras.alterar_status(outra, self.is_, 'concluir')
+
+        numeros = calculos.atividades()
+        self.assertEqual(numeros['atrasadas'].valor, 0)
+        self.assertEqual(numeros['taxa'].valor, '0%')
+        self.assertEqual(sum(n.valor for n in numeros['por_status']), 4)
+
+    def test_a06_oculta_e_arquivada_fora_da_taxa(self):
+        """A-06 (3.1.1): a execução oculta e a de atividade arquivada não entram na taxa."""
+        oculta, arquivada, concluida, pendente = self.execucoes()
+        Execucao.objects.filter(pk=oculta.pk).update(liberada_em=None)
+        AtividadeTrilha.objects.filter(pk=arquivada.atividade_id).update(arquivada_em=timezone.now())
+        Execucao.objects.filter(pk=concluida.pk).update(status=Execucao.Status.CONCLUIDA)
+
+        numeros = calculos.atividades()
+        self.assertEqual(numeros['taxa'].valor, '50%')  # 1 de 2
+        self.assertEqual(sum(n.valor for n in numeros['por_status']), 2)
+
+    def test_a10_explicacao_da_taxa_diz_o_que_entra_e_o_que_fica_fora(self):
+        """A-10 (3.4.1): obrigatórias, ativas e pausadas; ocultas e arquivadas de fora."""
+        explicacao = calculos.atividades()['taxa'].explicacao
+        for trecho in ('obrigatórias', 'ativas e pausadas', 'ocultas', 'arquivadas',
+                       'momento em que a página foi aberta'):
+            with self.subTest(trecho=trecho):
+                self.assertIn(trecho, explicacao)
+
+
+class FilaTests(Base):
+    def test_a05_fila_com_total_e_mais_antiga_em_dias(self):
+        """A-05 (EST-01): três aguardando, a mais antiga marcada há 9 dias."""
+        trilha = self.trilha(atividades=('A', 'B', 'C'))
+        inscricao = self.inscrever(self.empreendimento('Doces'), trilha)
+        for execucao, dias in zip(inscricao.execucoes.all(), (9, 3, 1)):
+            regras_execucao.executar(execucao, inscricao.empreendimento.representante, 'marcar')
+            execucao.historico.filter(acao=HistoricoExecucao.Acao.MARCADA).update(
+                em=timezone.now() - timedelta(days=dias),
+            )
+
+        numeros = calculos.fila()
+        self.assertEqual(numeros['total'].valor, 3)
+        self.assertEqual(numeros['mais_antiga'].valor, '9 dias')
+
+
+class SemDadoTests(Base):
+    def test_sem_dado_mostra_traco(self):
+        """Plano, seção 2: sem obrigatória e sem fila, traço, e a explicação diz por quê."""
+        taxa = calculos.atividades()['taxa']
+        antiga = calculos.fila()['mais_antiga']
+        self.assertEqual((taxa.valor, antiga.valor), ('—', '—'))
+        self.assertIn(calculos.EXPLICA_TAXA_SEM_DADO, taxa.explicacao)
+        self.assertIn(calculos.EXPLICA_FILA_VAZIA, antiga.explicacao)
+        self.assertEqual(calculos.fila()['total'].valor, 0)
