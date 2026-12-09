@@ -92,6 +92,9 @@ def detalhe_trilha_view(request, pk):
         'arquivadas': [a for a in atividades if a.arquivada_em is not None],
         'inscricao_pausada': regras.inscricao_pausada_do_empreendedor(request.user, trilha),
         'pode_editar': pode_editar,
+        # F5 (EXE-12, plano 6): só o dono libera, e só há o que liberar depois de publicar.
+        'pode_liberar': (regras.e_dono(request.user, trilha)
+                         and trilha.status != Trilha.Status.RASCUNHO),
         'exige_confirmacao': regras.exige_confirmacao(request.user, trilha),
         'pode_publicar': pode_editar and trilha.status == Trilha.Status.RASCUNHO,
         'pode_arquivar': (
@@ -536,3 +539,35 @@ def minhas_atividades_view(request):
     return render(request, 'trilhas/minhas_atividades.html', {
         'form': form, 'filtro': filtro, 'pagina': pagina,
     })
+
+
+@papel_requerido(Usuario.Papel.PROFESSOR, Usuario.Papel.IS)
+def liberacao_view(request, pk):
+    """EXE-12 (spec 3.6; plano 6): o dono vê as inscrições e as atividades ocultas de cada uma."""
+    trilha = get_object_or_404(Trilha, pk=pk)
+    if not regras.e_dono(request.user, trilha):
+        raise PermissionDenied  # A-16
+    return render(request, 'trilhas/liberacao.html', {
+        'trilha': trilha,
+        'inscricoes': regras_execucao.ocultas_por_inscricao(trilha),
+    })
+
+
+@papel_requerido(Usuario.Papel.PROFESSOR, Usuario.Papel.IS)
+@require_POST
+def execucao_liberar_view(request, pk):
+    """EXE-12, RN-17 (A-15 a A-18): libera a execução oculta para uma inscrição."""
+    execucao = get_object_or_404(
+        Execucao.objects.select_related('atividade', 'inscricao__trilha', 'inscricao__empreendimento'),
+        pk=pk,
+    )
+    try:
+        regras_execucao.liberar(execucao, request.user)
+    except RegraViolada as erro:
+        messages.error(request, str(erro))
+    else:
+        messages.success(
+            request,
+            f'"{execucao.atividade.titulo}" liberada para {execucao.inscricao.empreendimento}.',
+        )
+    return redirect('trilhas:liberacao', pk=execucao.inscricao.trilha_id)
