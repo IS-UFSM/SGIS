@@ -55,6 +55,13 @@ TRANSICOES_EXECUCAO = {
         {Inscricao.Status.ATIVA, Inscricao.Status.PAUSADA},
         True,  # comentário obrigatório (EXE-06)
     ),
+    'reabrir': (  # EXE-07 (S): volta a Pendente, com motivo
+        {Execucao.Status.CONCLUIDA},
+        Execucao.Status.PENDENTE,
+        DONO,
+        {Inscricao.Status.ATIVA, Inscricao.Status.PAUSADA},
+        True,
+    ),
 }
 
 # Linha do histórico gravada por cada ação (3.4).
@@ -63,6 +70,7 @@ ACAO_HISTORICO = {
     'desfazer': HistoricoExecucao.Acao.DESFEITA,
     'validar': HistoricoExecucao.Acao.VALIDADA,
     'devolver': HistoricoExecucao.Acao.DEVOLVIDA,
+    'reabrir': HistoricoExecucao.Acao.REABERTA,
 }
 
 
@@ -192,7 +200,7 @@ def executar(execucao, usuario, acao, texto=''):
     _, destino, _, _, exige_texto = TRANSICOES_EXECUCAO[acao]
     texto = limpar_html(texto) if exige_texto else ''  # RN-19: limpo antes de gravar
     if exige_texto and texto_vazio(texto):
-        raise RegraViolada('Escreva o comentário.')  # A-10
+        raise RegraViolada('Escreva o comentário.' if acao == 'devolver' else 'Escreva o motivo.')  # A-10, A-12
     if acao == 'marcar' and not execucao.atividade.exige_validacao:
         destino = Execucao.Status.CONCLUIDA  # 3.3, A-05
     execucao.status = destino

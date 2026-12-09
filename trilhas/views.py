@@ -477,6 +477,7 @@ ACOES_EXECUCAO = {
     'desfazer': ('Desfazer a marcação', 'Marcação desfeita.', None, 'trilha'),
     'validar': ('Validar', 'Atividade validada.', None, 'fila'),
     'devolver': ('Devolver', 'Atividade devolvida ao empreendimento.', 'Comentário', 'fila'),
+    'reabrir': ('Reabrir', 'Atividade reaberta.', 'Motivo', 'execucao'),
 }
 
 
@@ -511,6 +512,8 @@ def execucao_acao_view(request, pk, acao):
             messages.success(request, sucesso)
             if volta == 'fila':
                 return redirect('trilhas:fila_validacao')
+            if volta == 'execucao':
+                return redirect('trilhas:execucao', pk=execucao.pk)
             return redirect('trilhas:detalhe', pk=execucao.inscricao.trilha_id)
     except RegraViolada as erro:
         messages.error(request, str(erro))
