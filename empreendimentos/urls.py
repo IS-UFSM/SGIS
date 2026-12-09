@@ -7,6 +7,7 @@ app_name = 'empreendimentos'
 urlpatterns = [
     path('', views.lista_view, name='lista'),
     path('<int:pk>/', views.perfil_view, name='perfil'),
+    path('<int:pk>/notas/', views.nota_criar_view, name='nota_criar'),
     path('<int:pk>/editar/', views.editar_view, name='editar'),
     re_path(
         r'^(?P<pk>\d+)/(?P<acao>desativar|reativar)/$',

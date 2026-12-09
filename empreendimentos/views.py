@@ -1,16 +1,19 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from trilhas import regras as regras_trilhas
 from trilhas.models import Trilha
+from sgis.excecoes import RegraViolada
 from usuarios.decorators import papel_requerido
 from usuarios.models import Usuario
 
 from . import regras
-from .forms import ContatoForm, EmpreendimentoForm
+from .forms import ContatoForm, EmpreendimentoForm, NotaForm
 from .models import Contato, Empreendimento
 
 # Filtro por situação na lista: valor do parâmetro -> (rótulo, filtro).
@@ -74,6 +77,14 @@ def perfil_view(request, pk):
     if not regras.pode_ver(request.user, empreendimento):
         raise PermissionDenied
 
+    return _render_perfil(request, empreendimento)
+
+
+NOTAS_POR_PAGINA = 20
+
+
+def _render_perfil(request, empreendimento, nota_form=None, status=200):
+    """Monta o perfil; a criação de nota o usa de novo para mostrar o erro no campo."""
     inscricoes = list(
         empreendimento.inscricoes.select_related('trilha').order_by('-inscrito_em')
     )
@@ -84,6 +95,11 @@ def perfil_view(request, pk):
         .values_list('pk', flat=True)
     )
     etapa = regras_trilhas.etapa_atual(empreendimento)
+    # Prontuário (F7, plano 5 e 6): paginado em ?notas=, com o form para quem escreve.
+    notas = Paginator(empreendimento.notas.select_related('autor'), NOTAS_POR_PAGINA)
+    pode_escrever = regras.pode_escrever_prontuario(request.user, empreendimento)
+    if pode_escrever and empreendimento.ativo and nota_form is None:
+        nota_form = NotaForm()
     return render(request, 'empreendimentos/perfil.html', {
         'empreendimento': empreendimento,
         'contatos': empreendimento.contatos.all(),  # 3.3a.8: quem vê o perfil vê os contatos
@@ -91,7 +107,29 @@ def perfil_view(request, pk):
         'inscricoes': inscricoes,
         'trilhas_com_link': trilhas_com_link,
         'e_is': request.user.papel == Usuario.Papel.IS,
-    })
+        'notas': notas.get_page(request.GET.get('notas')),
+        'pode_escrever_prontuario': pode_escrever,
+        'nota_form': nota_form,
+    }, status=status)
+
+
+@login_required
+@require_POST
+def nota_criar_view(request, pk):
+    """PRN-01 e PRN-02 (F7, plano 5): grava a nota; sem rota de editar nem de apagar (A-06)."""
+    empreendimento = get_object_or_404(Empreendimento, pk=pk)
+    if not regras.pode_escrever_prontuario(request.user, empreendimento):
+        raise PermissionDenied
+    form = NotaForm(request.POST)
+    if form.is_valid():
+        try:
+            regras.escrever_nota(empreendimento, request.user, form.cleaned_data['texto'])
+        except RegraViolada as erro:
+            messages.error(request, str(erro))
+        else:
+            messages.success(request, 'Nota registrada.')
+        return redirect(reverse('empreendimentos:perfil', args=[pk]) + '#prontuario')
+    return _render_perfil(request, empreendimento, nota_form=form, status=400)
 
 
 @login_required
