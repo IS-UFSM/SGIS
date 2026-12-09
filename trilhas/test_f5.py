@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta
 from unittest import mock
 
 from django.contrib import admin
+from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TestCase, TransactionTestCase
@@ -745,10 +746,8 @@ class ProgressoTests(ExecucoesBaseTests):
         return (anotada.progresso_concluidas, anotada.progresso_total)
 
     def test_a22_progresso_ignora_ocultas_e_muda_ao_liberar(self):
-        """A-22 (EXE-09, J-9): 4 obrigatórias, 2 ocultas; concluir uma liberada dá 1 de 2.
-
-        Liberar uma oculta (para 1 de 3) depende da T7; aqui a liberação é feita direto no banco.
-        """
+        """A-22 (EXE-09, J-9): 4 obrigatórias, 2 ocultas; concluir uma liberada dá 1 de 2;
+        liberar uma oculta passa a 1 de 3."""
         for titulo, visivel in (('Um', True), ('Dois', True), ('Três', False), ('Quatro', False)):
             self.atividade(titulo, visivel_desde_inscricao=visivel)
         self.atividade('Opcional', obrigatoria=False)
@@ -764,7 +763,7 @@ class ProgressoTests(ExecucoesBaseTests):
         self.assertContains(self.client.get(reverse('trilhas:detalhe', args=[self.trilha.pk])),
                             '1 de 2 obrigatórias (50%)')
 
-        Execucao.objects.filter(pk=execucoes[2].pk).update(liberada_em=timezone.now())
+        regras_execucao.liberar(execucoes[2], self.prof_x)
         self.assertEqual(regras_execucao.progresso(inscricao), (1, 3))
         self.assertEqual(self.anotado(inscricao), (1, 3))
 
@@ -805,6 +804,108 @@ class ProgressoTests(ExecucoesBaseTests):
         self.concluir(inscricao.execucoes.get(atividade=um))
         self.client.force_login(self.a.representante)
         self.assertContains(self.client.get(reverse('trilhas:inscritas')), '1 de 2 obrigatórias (50%)')
+
+
+class LiberacaoTests(ExecucoesBaseTests):
+    """T7: o dono libera uma atividade oculta para uma inscrição de cada vez (EXE-12, RN-17)."""
+
+    def setUp(self):
+        super().setUp()
+        self.atividade('Um')
+        self.atividade('Dois')
+        self.terceira = self.atividade('Terceira oculta', visivel_desde_inscricao=False,
+                                       dias_apos_inscricao=10)
+        self.publicar()
+        self.inscricao_a = self.inscrever(self.a)
+        self.inscricao_b = self.inscrever(self.b)
+        self.oculta_a = self.inscricao_a.execucoes.get(atividade=self.terceira)
+        self.oculta_b = self.inscricao_b.execucoes.get(atividade=self.terceira)
+
+    def liberar(self, execucao, usuario):
+        self.client.force_login(usuario)
+        return self.client.post(reverse('trilhas:execucao_liberar', args=[execucao.pk]))
+
+    def detalhe_como(self, empreendimento):
+        self.client.force_login(empreendimento.representante)
+        return self.client.get(reverse('trilhas:detalhe', args=[self.trilha.pk]))
+
+    def test_a15_liberar_para_um_nao_libera_para_outro_e_prazo_conta_da_liberacao(self):
+        """A-15 (EXE-12, J-9): liberada para A, A a vê com prazo da liberação; B continua sem vê-la."""
+        resposta = self.liberar(self.oculta_a, self.prof_x)
+        self.assertRedirects(resposta, reverse('trilhas:liberacao', args=[self.trilha.pk]))
+        self.oculta_a.refresh_from_db()
+        self.oculta_b.refresh_from_db()
+        self.assertTrue(self.oculta_a.liberada)
+        self.assertEqual(self.oculta_a.prazo, timezone.localdate() + timedelta(days=10))
+        self.assertEqual(self.oculta_a.historico.get().acao, HistoricoExecucao.Acao.LIBERADA)
+        self.assertFalse(self.oculta_b.liberada)
+        self.assertIsNone(self.oculta_b.prazo)
+        self.assertContains(self.detalhe_como(self.a), 'Terceira oculta')
+        self.assertNotContains(self.detalhe_como(self.b), 'Terceira oculta')
+
+    def test_a16_so_o_dono_libera(self):
+        """A-16 (EXE-12, RN-17): outro professor e a IS numa trilha de professor recebem 403."""
+        prof_y = criar_usuario('y@ufsm.br', Usuario.Papel.PROFESSOR)
+        for usuario in (prof_y, self.is_user, self.a.representante):
+            with self.subTest(usuario=usuario.email):
+                self.assertEqual(self.liberar(self.oculta_a, usuario).status_code, 403)
+                self.client.force_login(usuario)
+                self.assertEqual(
+                    self.client.get(reverse('trilhas:liberacao', args=[self.trilha.pk])).status_code, 403,
+                )
+        self.oculta_a.refresh_from_db()
+        self.assertFalse(self.oculta_a.liberada)
+        with self.assertRaises(PermissionDenied):
+            regras_execucao.liberar(self.oculta_a, self.is_user)
+
+    def test_a17_liberada_nao_volta_a_oculta(self):
+        """A-17 (3.6.4): liberar de novo é recusado; não existe rota de ocultar."""
+        regras_execucao.liberar(self.oculta_a, self.prof_x)
+        with self.assertRaises(RegraViolada):
+            regras_execucao.liberar(self.oculta_a, self.prof_x)
+        self.assertEqual(self.oculta_a.historico.count(), 1)
+        self.client.force_login(self.prof_x)
+        resposta = self.client.post(f'/trilhas/execucoes/{self.oculta_a.pk}/ocultar/')
+        self.assertEqual(resposta.status_code, 404)
+        self.oculta_a.refresh_from_db()
+        self.assertTrue(self.oculta_a.liberada)
+        pagina = self.client.get(reverse('trilhas:liberacao', args=[self.trilha.pk]))
+        self.assertNotContains(pagina, reverse('trilhas:execucao_liberar', args=[self.oculta_a.pk]))
+
+    def test_a18_nao_libera_com_inscricao_pausada(self):
+        """A-18 (3.6.5, decisão 7.1): pausada, o dono não libera; a tela não mostra o botão."""
+        regras.alterar_status(self.inscricao_a, self.is_user, 'pausar')
+        resposta = self.liberar(self.oculta_a, self.prof_x)
+        self.assertEqual(resposta.status_code, 302)
+        self.oculta_a.refresh_from_db()
+        self.assertFalse(self.oculta_a.liberada)
+        pagina = self.client.get(reverse('trilhas:liberacao', args=[self.trilha.pk]))
+        self.assertContains(pagina, 'está pausada')
+        self.assertNotContains(pagina, reverse('trilhas:execucao_liberar', args=[self.oculta_a.pk]))
+        self.assertContains(pagina, reverse('trilhas:execucao_liberar', args=[self.oculta_b.pk]))
+
+    def test_liberar_atividade_arquivada_e_recusado(self):
+        """A-27 (decisão 7.8): a execução de atividade arquivada não é liberada."""
+        regras.arquivar_atividade(self.terceira, self.prof_x)
+        with self.assertRaises(RegraViolada):
+            regras_execucao.liberar(self.oculta_a, self.prof_x)
+
+    def test_j9_liberacao_por_empreendimento(self):
+        """J-9: o dono vê a tela, libera para A pelo link do detalhe, e o progresso de A muda."""
+        self.client.force_login(self.prof_x)
+        detalhe = self.client.get(reverse('trilhas:detalhe', args=[self.trilha.pk]))
+        self.assertContains(detalhe, reverse('trilhas:liberacao', args=[self.trilha.pk]))
+        tela = self.client.get(reverse('trilhas:liberacao', args=[self.trilha.pk]))
+        self.assertContains(tela, 'A')
+        self.assertContains(tela, 'Terceira oculta')
+        self.assertEqual(regras_execucao.progresso(self.inscricao_a), (0, 2))
+        self.liberar(self.oculta_a, self.prof_x)
+        self.assertEqual(regras_execucao.progresso(self.inscricao_a), (0, 3))
+        self.assertEqual(regras_execucao.progresso(self.inscricao_b), (0, 2))
+        self.client.force_login(self.a.representante)
+        self.assertNotContains(
+            self.client.get(reverse('trilhas:detalhe', args=[self.trilha.pk])), 'Liberar atividades',
+        )
 
 
 class MigracaoDasExecucoesTests(TransactionTestCase):

@@ -195,6 +195,39 @@ def executar(execucao, usuario, acao, texto=''):
     return execucao
 
 
+@transaction.atomic
+def liberar(execucao, usuario):
+    """EXE-12, RN-17 (spec 3.6; plano 4.2): o dono libera a execução oculta de uma inscrição.
+
+    Recusa, nesta ordem: quem não é dono (A-16), atividade arquivada (A-27), execução já
+    liberada, que não volta a oculta (A-17), e inscrição que não está ativa (decisão 7.1, A-18).
+    O prazo conta da data da liberação (A-15).
+    """
+    execucao = (
+        Execucao.objects.select_for_update()
+        .select_related('atividade', 'inscricao__trilha')
+        .get(pk=execucao.pk)
+    )
+    if not regras.e_dono(usuario, execucao.inscricao.trilha):
+        raise PermissionDenied
+    if execucao.atividade.arquivada_em is not None:
+        raise RegraViolada('A atividade foi arquivada; esta execução não muda mais.')
+    if execucao.liberada:
+        raise RegraViolada('Esta atividade já está liberada para este empreendimento.')
+    if execucao.inscricao.status != Inscricao.Status.ATIVA:
+        if execucao.inscricao.status == Inscricao.Status.PAUSADA:
+            raise RegraViolada('A inscrição está pausada. Libere depois que a Incubadora Social reativá-la.')
+        raise RegraViolada('A inscrição está encerrada; esta execução não muda mais.')
+    agora = timezone.now()
+    execucao.liberada_em = agora
+    execucao.prazo = calcular_prazo(execucao.atividade, agora)
+    execucao.save(update_fields=['liberada_em', 'prazo'])
+    HistoricoExecucao.objects.create(
+        execucao=execucao, acao=HistoricoExecucao.Acao.LIBERADA, autor=usuario,
+    )
+    return execucao
+
+
 # Consultas (plano, 4.5)
 
 def consideradas(execucoes):
@@ -325,3 +358,24 @@ def minhas_atividades(usuario, filtro=''):
         .select_related('atividade', 'inscricao__trilha')
         .order_by(F('prazo').asc(nulls_last=True), 'inscricao__trilha__titulo', 'atividade__ordem', 'pk')
     )
+
+
+def ocultas_por_inscricao(trilha):
+    """Tela de liberação (plano 4.5): as inscrições ativas e pausadas da trilha e as
+    execuções ocultas, de atividades não arquivadas, de cada uma (A-15)."""
+    inscricoes = (
+        trilha.inscricoes
+        .filter(status__in=[Inscricao.Status.ATIVA, Inscricao.Status.PAUSADA])
+        .select_related('empreendimento')
+        .order_by('empreendimento__nome')
+    )
+    ocultas = (
+        Execucao.objects
+        .filter(inscricao__in=inscricoes, liberada_em__isnull=True,
+                atividade__arquivada_em__isnull=True)
+        .select_related('atividade')
+    )
+    por_inscricao = {}
+    for execucao in ocultas:
+        por_inscricao.setdefault(execucao.inscricao_id, []).append(execucao)
+    return [(inscricao, por_inscricao.get(inscricao.pk, [])) for inscricao in inscricoes]

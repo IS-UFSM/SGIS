@@ -36,6 +36,8 @@ urlpatterns = [
     path('empreendimentos/<int:pk>/etapa/avancar/', views.etapa_avancar_view, name='etapa_avancar'),
     path('empreendimentos/<int:pk>/etapa/definir/', views.etapa_definir_view, name='etapa_definir'),
     path('execucoes/<int:pk>/', views.execucao_view, name='execucao'),
+    path('execucoes/<int:pk>/liberar/', views.execucao_liberar_view, name='execucao_liberar'),
+    path('<int:pk>/liberacao/', views.liberacao_view, name='liberacao'),
     path('validacao/', views.fila_validacao_view, name='fila_validacao'),
     path('atividades/', views.minhas_atividades_view, name='minhas_atividades'),
     re_path(

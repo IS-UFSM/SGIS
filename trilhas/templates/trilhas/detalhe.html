@@ -52,6 +52,9 @@
         Esta trilha é de <strong>{{ trilha.usuario_criador.nome }}</strong>. Cada alteração feita pela Incubadora Social pede confirmação.
       </p>
     {% endif %}
+    {% if pode_liberar %}
+      <p class="mt-4"><a href="{% url 'trilhas:liberacao' trilha.pk %}" class="text-sm font-semibold text-brand hover:underline">Liberar atividades</a></p>
+    {% endif %}
     {% if pode_editar %}
       <div class="mt-6 flex flex-wrap gap-3">
         <a href="{% url 'trilhas:editar' trilha.pk %}" class="py-2 px-4 text-sm font-semibold text-slate-700 border border-slate-300 rounded-lg hover:bg-slate-50 transition duration-150">
