@@ -46,14 +46,17 @@ if RENDER_EXTERNAL_HOSTNAME:
 # Application definition
 
 INSTALLED_APPS = [
+    # 'sgis' primeiro: o ready() dele troca a opção vazia das seleções (F11, A-17) antes de o
+    # admin carregar os formulários. Também tem os templatetags do texto formatado (TXT-01).
+    'sgis',
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    # Apps do SGIS ('sgis' só para os templatetags do texto formatado, TXT-01)
-    'sgis',
+    'django.forms',  # F11: modelos de formulário do projeto (FORM_RENDERER)
+    # Apps do SGIS
     'usuarios',
     'empreendimentos',
     'trilhas',
@@ -94,6 +97,9 @@ TEMPLATES = [
         },
     },
 ]
+
+# F11, plan 5: um único modelo de campo e o campo com erro marcado em todas as telas.
+FORM_RENDERER = 'sgis.formularios.Renderizador'
 
 WSGI_APPLICATION = 'sgis.wsgi.application'
 

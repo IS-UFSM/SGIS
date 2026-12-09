@@ -14,11 +14,7 @@
     </p>
 
 
-    {% if form.non_field_errors %}
-      <div class="mt-6 p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700" role="alert">
-        {% for erro in form.non_field_errors %}<p>{{ erro }}</p>{% endfor %}
-      </div>
-    {% endif %}
+    {% include "partials/erros_formulario.html" %}
 
     <form method="post" novalidate class="mt-6 space-y-5">
       {% csrf_token %}
@@ -36,9 +32,7 @@
           {% if campo.help_text %}
             <p class="text-xs text-slate-500 mt-1.5">{{ campo.help_text }}</p>
           {% endif %}
-          {% if campo.errors %}
-            <p class="text-xs text-red-600 font-medium mt-1.5">{{ campo.errors.0 }}</p>
-          {% endif %}
+          {% include "partials/erro_campo.html" with campo=campo %}
         </div>
       {% endfor %}
 
@@ -55,9 +49,7 @@
             {% if campo.help_text %}
               <p class="text-xs text-slate-500 mt-1.5">{{ campo.help_text }}</p>
             {% endif %}
-            {% if campo.errors %}
-              <p class="text-xs text-red-600 font-medium mt-1.5">{{ campo.errors.0 }}</p>
-            {% endif %}
+            {% include "partials/erro_campo.html" with campo=campo %}
           </div>
         {% endfor %}
 

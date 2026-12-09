@@ -1,5 +1,6 @@
-"""F11 · Interface: testes da T1 (layout e identidade) e da T2 (cabeçalho e navegação)."""
+"""F11 · Interface: testes da T1 a T6 (layout, navegação, componentes, confirmação, listas e vocabulário)."""
 import re
+from html.parser import HTMLParser
 import struct
 
 from django.conf import settings
@@ -240,3 +241,135 @@ class NavegacaoTests(Base):
         self.assertIn("evento.key === '2'", html)
         # o link vem antes do cabeçalho, como primeiro item do teclado
         self.assertLess(html.index('Ir para o conteúdo'), html.index('<header'))
+
+
+class _Formularios(HTMLParser):
+    """Junta os campos, os rótulos e os botões de uma página (A-14)."""
+
+    def __init__(self):
+        super().__init__()
+        self.campos, self.rotulos, self.botoes = [], set(), []
+        self._dentro_label = 0
+        self._botao = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == 'label':
+            self._dentro_label += 1
+            if attrs.get('for'):
+                self.rotulos.add(attrs['for'])
+        elif tag in ('input', 'select', 'textarea'):
+            tipo = attrs.get('type', 'text')
+            if tipo not in ('hidden', 'submit', 'button') and 'hidden' not in attrs:
+                self.campos.append((attrs.get('id'), attrs.get('aria-label'), self._dentro_label > 0))
+        elif tag == 'button':
+            self._botao = {'aria-label': attrs.get('aria-label'), 'texto': ''}
+
+    def handle_endtag(self, tag):
+        if tag == 'label':
+            self._dentro_label -= 1
+        elif tag == 'button' and self._botao is not None:
+            self.botoes.append(self._botao)
+            self._botao = None
+
+    def handle_data(self, data):
+        if self._botao is not None:
+            self._botao['texto'] += data.strip()
+
+
+def paginas_html(cliente, usuario):
+    """As telas GET que respondem 200 em HTML para o usuário."""
+    cliente.force_login(usuario)
+    for nome, caminho in percorrer_rotas(get_resolver().url_patterns):
+        if not nome or nome.startswith('admin') or nome in ROTAS_FORA_DO_LAYOUT:
+            continue
+        resposta = cliente.get(caminho)
+        if resposta.status_code == 200 and 'text/html' in resposta.get('Content-Type', ''):
+            yield nome, resposta.content.decode()
+
+
+class ComponentesTests(Base):
+    """T3: formulários, mensagens e selos (3.1.3, 3.1.4, 3.3.1, 3.3.2, 3.5.3, 3.5.4, 3.7.1)."""
+
+    def test_a05_mensagem_aparece_na_tela_seguinte(self):
+        """A-05 (3.3.1): uma ação de cada app; a mensagem aparece na tela para onde ela leva."""
+        from banners.models import Banner
+        banner = Banner.objects.create(imagem=b'\x89PNG\r\n\x1a\n', imagem_tipo='image/png', titulo='Aviso',
+                                       texto_alternativo='Aviso', criado_por=self.is_, para_is=True)
+        acoes = [
+            (self.professor, reverse('trilhas:acao', args=[self.trilha.pk, 'arquivar'])),
+            (self.is_, reverse('alterar_conta', args=[self.professor.pk, 'desativar'])),
+            (self.is_, reverse('empreendimentos:situacao', args=[self.empreendimento.pk, 'desativar'])),
+            (self.is_, reverse('banners:acao', args=[banner.pk, 'desativar'])),
+        ]
+        for usuario, url in acoes:
+            self.entrar(usuario)
+            with self.subTest(url=url):
+                resposta = self.client.post(url, follow=True)
+                mensagens = [str(m) for m in resposta.context['messages']]
+                self.assertTrue(mensagens, 'a ação não gerou mensagem')
+                html = resposta.content.decode()
+                self.assertIn('id="mensagens"', html)
+                self.assertIn(escape(mensagens[0]), html)
+
+    def test_a06_form_com_erro_avisa_no_topo_e_marca_o_campo(self):
+        """A-06 (3.3.2): aviso no topo, erro junto ao campo, campo destacado; nada é salvo."""
+        self.entrar(self.is_)
+        contas = Usuario.objects.count()
+        resposta = self.client.post(reverse('criar_usuario'), {'email': '', 'nome': ''})
+        html = resposta.content.decode()
+        self.assertEqual(resposta.status_code, 200)
+        self.assertIn('Corrija os campos destacados.', html)
+        self.assertIn('role="alert"', html)
+        self.assertRegex(html, r'<input[^>]*aria-invalid="true"[^>]*>')
+        self.assertRegex(html, r'<input[^>]*aria-describedby="id_email_erro[^>]*>')
+        self.assertRegex(html, r'<input[^>]*class="[^"]*campo-erro[^"]*"[^>]*id="id_email"')
+        self.assertIn('id="id_email_erro"', html)
+        self.assertEqual(Usuario.objects.count(), contas)
+
+    def test_a13_todo_selo_tem_texto(self):
+        """A-13 (3.5.3): todo selo tem texto, e o tom tem contraste AA (3.5.1)."""
+        from django.template import Context, Template
+
+        from .interface import SELOS, TONS
+        for (tipo, status), (texto, tom) in SELOS.items():
+            with self.subTest(tipo=tipo, status=status):
+                self.assertTrue(texto.strip())
+                html = Template('{% load interface %}{% selo tipo status %}').render(
+                    Context({'tipo': tipo, 'status': status}))
+                self.assertIn(f'>{texto}</span>', html)
+                self.assertIn('class="selo ', html)
+        for nome, tom in TONS.items():
+            with self.subTest(tom=nome):
+                self.assertGreaterEqual(contraste(tom['texto'], tom['fundo']), 4.5)
+
+    def test_a13_mesmo_status_mesmo_selo_em_telas_diferentes(self):
+        """3.1.4: "Ativo" do empreendimento é o mesmo selo na lista e no perfil."""
+        from .interface import TONS
+        self.entrar(self.is_)
+        selo = f'<span class="selo {TONS["sucesso"]["classes"]}">Ativo</span>'
+        self.assertContains(self.client.get(reverse('empreendimentos:lista')), selo)
+        self.assertContains(self.client.get(reverse('empreendimentos:perfil', args=[self.empreendimento.pk])), selo)
+
+    def test_a14_campos_com_rotulo_e_botoes_de_icone_com_nome(self):
+        """A-14 (3.5.4): em toda tela, todo campo tem rótulo e todo botão tem nome."""
+        for usuario in (self.is_, self.professor, self.empreendedor):
+            for nome, html in paginas_html(self.client, usuario):
+                leitor = _Formularios()
+                leitor.feed(html)
+                for id_campo, aria, dentro in leitor.campos:
+                    with self.subTest(papel=usuario.papel, rota=nome, campo=id_campo):
+                        self.assertTrue(dentro or aria or (id_campo and id_campo in leitor.rotulos))
+                for botao in leitor.botoes:
+                    with self.subTest(papel=usuario.papel, rota=nome, botao=botao):
+                        self.assertTrue(botao['texto'] or botao['aria-label'])
+
+    def test_a17_nenhuma_tela_mostra_select_an_option(self):
+        """A-17 (3.7.1): a opção vazia está em português em toda tela."""
+        vistos = 0
+        for usuario in (self.is_, self.professor, self.empreendedor):
+            for nome, html in paginas_html(self.client, usuario):
+                with self.subTest(papel=usuario.papel, rota=nome):
+                    self.assertNotIn('Select an option', html)
+                vistos += 'Escolha uma opção' in html
+        self.assertTrue(vistos, 'nenhuma tela com a opção vazia em português')

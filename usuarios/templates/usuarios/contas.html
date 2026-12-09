@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load interface %}
 
 {% block titulo %}Usuários — SGIS{% endblock %}
 
@@ -44,11 +45,7 @@
           <p class="text-sm text-slate-500 break-all">{{ conta.email }}</p>
           <p class="text-xs text-slate-500 mt-1">
             {{ conta.get_papel_display }} · criada em {{ conta.criado_em|date:"d/m/Y" }} ·
-            {% if conta.is_active %}
-              <span class="font-semibold text-emerald-700">Ativa</span>
-            {% else %}
-              <span class="font-semibold text-slate-600">Desativada</span>
-            {% endif %}
+            {% selo conta %}
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">

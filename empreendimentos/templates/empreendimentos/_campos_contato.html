@@ -14,7 +14,7 @@
       </label>
       {{ campo }}
       {% if campo.help_text %}<p class="text-xs text-slate-500 mt-1.5">{{ campo.help_text }}</p>{% endif %}
-      {% if campo.errors %}<p class="text-xs text-red-600 font-medium mt-1.5">{{ campo.errors.0 }}</p>{% endif %}
+      {% include "partials/erro_campo.html" with campo=campo %}
     </div>
   {% endif %}
 {% endfor %}

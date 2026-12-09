@@ -40,6 +40,7 @@
       </p>
     {% endif %}
 
+    {% include "partials/erros_formulario.html" %}
     <form method="post" class="mt-6" novalidate>
       {% csrf_token %}
       {% if form %}
@@ -47,9 +48,7 @@
           <div class="mb-5">
             <label for="{{ campo.id_for_label }}" class="block text-sm font-semibold text-slate-700 mb-1.5">{{ campo.label }} <span class="text-red-500">*</span></label>
             {{ campo }}
-            {% if campo.errors %}
-              <p class="text-xs text-red-600 font-medium mt-1.5">{{ campo.errors.0 }}</p>
-            {% endif %}
+            {% include "partials/erro_campo.html" with campo=campo %}
           </div>
         {% endfor %}
       {% endif %}

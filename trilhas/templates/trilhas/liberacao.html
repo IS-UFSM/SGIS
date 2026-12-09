@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load interface %}
 
 {% block titulo %}Liberar atividades — SGIS{% endblock %}
 
@@ -15,7 +16,7 @@
         <div class="flex flex-wrap items-center justify-between gap-3">
           <h2 class="font-semibold text-slate-900">{{ inscricao.empreendimento.nome }}</h2>
           {% if inscricao.status == 'pausada' %}
-            <span class="px-2.5 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-800">Pausada</span>
+            {% selo inscricao %}
           {% endif %}
         </div>
         {% if inscricao.status == 'pausada' %}

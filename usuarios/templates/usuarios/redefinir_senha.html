@@ -16,6 +16,7 @@
       A senha antiga deixa de valer na hora, as sessões abertas desta conta terminam, e o próximo acesso exige trocar a senha.
     </p>
 
+    {% include "partials/erros_formulario.html" %}
     <form method="post" novalidate class="mt-6 space-y-5">
       {% csrf_token %}
 
@@ -32,11 +33,7 @@
           {% if campo.help_text %}
             <p class="text-xs text-slate-500 mt-1.5">{{ campo.help_text }}</p>
           {% endif %}
-          {% if campo.errors %}
-            <div class="text-xs text-red-600 font-medium mt-1.5 space-y-0.5">
-              {% for erro in campo.errors %}<p>{{ erro }}</p>{% endfor %}
-            </div>
-          {% endif %}
+          {% include "partials/erro_campo.html" with campo=campo %}
         </div>
       {% endfor %}
 
