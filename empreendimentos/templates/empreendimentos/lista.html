@@ -37,7 +37,7 @@
   <p class="mt-4 text-sm text-slate-600">{{ pagina.paginator.count }} empreendimento{{ pagina.paginator.count|pluralize }}</p>
 
   {% if empreendimentos %}
-    <div class="mt-3 bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-x-auto">
+    <div class="relative mt-3 bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-x-auto">{# F11, T7: o rótulo sr-only da última coluna não vaza a 360 px #}
       <table class="w-full text-sm text-left">
         <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
           <tr>
