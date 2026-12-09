@@ -8,7 +8,8 @@ mensagem é mostrada ao usuário.
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Max, OuterRef, Q, Subquery
+from django.db.models import BooleanField, Case, Exists, Max, OuterRef, Q, Subquery, Value, When
+from django.db.models.lookups import Exact
 from django.utils import timezone
 
 from empreendimentos.models import Empreendimento
@@ -284,6 +285,28 @@ def incubacao_concluida(empreendimento):
         ultima is not None
         and ultima.trilha.etapa == Trilha.Etapa.DESINCUBACAO
         and ultima.status == Inscricao.Status.CONCLUIDA
+    )
+
+
+def anotar_incubacao_concluida(empreendimentos):
+    """F9 (plano, seção 3): a regra de `incubacao_concluida`, calculada na consulta.
+
+    Acrescenta `incubacao_concluida` a cada empreendimento: sem inscrição de etapa em andamento,
+    e a inscrição de etapa mais recente é a Desincubação concluída.
+    """
+    de_etapa = Inscricao.objects.filter(empreendimento=OuterRef('pk')).exclude(trilha__etapa='')
+    ultima = de_etapa.order_by('-inscrito_em', '-pk')
+    return empreendimentos.annotate(
+        incubacao_concluida=Case(
+            When(
+                Q(~Exists(de_etapa.filter(status__in=STATUS_EM_ANDAMENTO)))
+                & Q(Exact(Subquery(ultima.values('trilha__etapa')[:1]), Trilha.Etapa.DESINCUBACAO))
+                & Q(Exact(Subquery(ultima.values('status')[:1]), Inscricao.Status.CONCLUIDA)),
+                then=Value(True),
+            ),
+            default=Value(False),
+            output_field=BooleanField(),
+        ),
     )
 
 

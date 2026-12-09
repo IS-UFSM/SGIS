@@ -37,6 +37,7 @@ Instruções para agentes de IA (Claude Code, OpenCode e outros) que trabalham n
 | `empreendimentos/` | Model `Empreendimento` (campo `representante` → empreendedor) |
 | `trilhas/` | Models `Trilha` e `Inscricao`, signal de inscrição automática na pré-incubação, views de trilhas e inscrições |
 | `banners/` | Model `Banner` (imagem guardada no banco), regras de público por papel, rota que serve a imagem (F10) |
+| `estatisticas/` | Sem models: cálculos do painel de estatísticas da IS, cada número com a explicação de como é calculado (F9) |
 
 ## Comandos
 
