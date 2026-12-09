@@ -3,9 +3,6 @@
 {% block titulo %}Painel — SGIS{% endblock %}
 
 {% block conteudo %}
-{% include 'partials/header.html' %}
-
-<main class="flex-1 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 w-full">
   <h1 class="text-2xl font-bold text-slate-900">Painel</h1>
   <p class="mt-1 text-sm text-slate-500">Os empreendimentos inscritos nas suas trilhas, primeiro os que precisam de atenção.</p>
 
@@ -23,7 +20,7 @@
     </label>
     <button type="submit" class="py-2.5 px-4 text-sm font-semibold text-slate-700 border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer">Filtrar</button>
     {% if filtrado %}
-      <a href="{% url 'trilhas:painel' %}" class="py-2.5 text-sm font-semibold text-brand hover:underline">Limpar filtros</a>
+      <a href="{% url 'trilhas:painel' %}" class="py-2.5 text-sm font-semibold text-is-azul hover:underline">Limpar filtros</a>
     {% endif %}
   </form>
 
@@ -32,7 +29,7 @@
       <li class="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 class="font-semibold text-slate-900"><a href="{% url 'empreendimentos:perfil' item.empreendimento.pk %}" class="hover:text-brand hover:underline">{{ item.empreendimento.nome }}</a></h2>
+            <h2 class="font-semibold text-slate-900"><a href="{% url 'empreendimentos:perfil' item.empreendimento.pk %}" class="hover:text-is-roxo hover:underline">{{ item.empreendimento.nome }}</a></h2>
             <p class="mt-1 text-sm text-slate-500">Etapa: {{ item.rotulo_etapa }}{% if not item.empreendimento.ativo %} · desativado{% endif %}</p>
           </div>
           {% if item.situacao == 'atencao' %}
@@ -49,12 +46,12 @@
         <ul class="mt-4 divide-y divide-slate-100 border-t border-slate-100">
           {% for inscricao, numeros in item.inscricoes %}
             <li class="py-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-              <a href="{% url 'trilhas:detalhe' inscricao.trilha_id %}" class="font-semibold text-slate-800 hover:text-brand hover:underline">{{ inscricao.trilha.titulo }}</a>
+              <a href="{% url 'trilhas:detalhe' inscricao.trilha_id %}" class="font-semibold text-slate-800 hover:text-is-roxo hover:underline">{{ inscricao.trilha.titulo }}</a>
               <span class="text-slate-500">{{ inscricao.rotulo_status }}</span>
               {% if inscricao.status == 'ativa' or inscricao.status == 'pausada' %}
                 <span class="text-slate-700">{% include 'trilhas/_progresso.html' with concluidas=numeros.obrigatorias_concluidas total=numeros.obrigatorias %}</span>
                 {% if numeros.aguardando %}
-                  <a href="{% url 'trilhas:fila_validacao' %}?inscricao={{ inscricao.pk }}" class="font-semibold text-brand hover:underline">{{ numeros.aguardando }} aguardando validação</a>
+                  <a href="{% url 'trilhas:fila_validacao' %}?inscricao={{ inscricao.pk }}" class="font-semibold text-is-azul hover:underline">{{ numeros.aguardando }} aguardando validação</a>
                 {% else %}
                   <span class="text-slate-500">0 aguardando validação</span>
                 {% endif %}
@@ -74,13 +71,12 @@
   {% if pagina.has_other_pages %}
     <nav class="mt-6 flex items-center justify-between text-sm" aria-label="Páginas">
       {% if pagina.has_previous %}
-        <a href="?{% if parametros %}{{ parametros }}&amp;{% endif %}pagina={{ pagina.previous_page_number }}" class="font-semibold text-brand hover:underline">&larr; Anteriores</a>
+        <a href="?{% if parametros %}{{ parametros }}&amp;{% endif %}pagina={{ pagina.previous_page_number }}" class="font-semibold text-is-azul hover:underline">&larr; Anteriores</a>
       {% else %}<span></span>{% endif %}
       <span class="text-slate-500">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
       {% if pagina.has_next %}
-        <a href="?{% if parametros %}{{ parametros }}&amp;{% endif %}pagina={{ pagina.next_page_number }}" class="font-semibold text-brand hover:underline">Próximas &rarr;</a>
+        <a href="?{% if parametros %}{{ parametros }}&amp;{% endif %}pagina={{ pagina.next_page_number }}" class="font-semibold text-is-azul hover:underline">Próximas &rarr;</a>
       {% else %}<span></span>{% endif %}
     </nav>
   {% endif %}
-</main>
 {% endblock %}

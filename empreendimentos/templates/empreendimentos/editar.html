@@ -2,13 +2,12 @@
 
 {% block titulo %}Editar {{ nome_atual }} — SGIS{% endblock %}
 
+{% block largura %}largura-formulario{% endblock %}
+
+{% block voltar %}{% url 'empreendimentos:perfil' empreendimento.pk as destino %}{% include "partials/voltar.html" with url=destino rotulo=nome_atual %}{% endblock %}
+
 {% block conteudo %}
-{% include 'partials/header.html' %}
-
-<main class="flex-1 max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-10 w-full">
-  <a href="{% url 'empreendimentos:perfil' empreendimento.pk %}" class="text-sm font-medium text-slate-500 hover:text-brand">&larr; {{ nome_atual }}</a>
-
-  <div class="mt-4 bg-white rounded-2xl border border-slate-200/80 p-8 shadow-sm">
+  <div class="bg-white rounded-2xl border border-slate-200/80 p-8 shadow-sm">
     <h1 class="text-2xl font-bold text-slate-900">Editar empreendimento</h1>
     <p class="text-slate-500 mt-1 text-sm">
       A conta do empreendimento ({{ empreendimento.representante.email }}) não muda por esta tela.
@@ -39,11 +38,10 @@
         <a href="{% url 'empreendimentos:perfil' empreendimento.pk %}" class="py-2.5 px-4 text-sm font-semibold text-slate-600 border border-slate-300 rounded-lg hover:bg-slate-50 transition duration-150">
           Cancelar
         </a>
-        <button type="submit" class="py-2.5 px-4 bg-brand hover:bg-brand-hover text-white text-sm font-semibold rounded-lg shadow-md shadow-brand/20 active:scale-[0.99] transition duration-150 cursor-pointer">
+        <button type="submit" class="py-2.5 px-4 bg-is-azul hover:bg-is-roxo text-white text-sm font-semibold rounded-lg shadow-md shadow-is-azul/20 active:scale-[0.99] transition duration-150 cursor-pointer">
           Salvar
         </button>
       </div>
     </form>
   </div>
-</main>
 {% endblock %}

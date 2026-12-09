@@ -1,5 +1,5 @@
-<!DOCTYPE html>
-<html lang="pt-br" class="h-full">
+{% load static %}<!DOCTYPE html>
+<html lang="pt-BR" class="h-full">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -7,20 +7,80 @@
   <title>{% block titulo %}SGIS{% endblock %}</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
+    // F11, 3.9.3: cores institucionais da IS. Os mesmos valores estão em sgis/interface.py.
     tailwind.config = {
       theme: {
         extend: {
           colors: {
-            brand: {
-              DEFAULT: '#1a6b4f',
-              hover: '#145a42',
-              light: '#e8f5e9',
-            }
-          }
+            'is-azul': '#00008F',
+            'is-roxo': '#4000FF',
+            'is-verde': '#127D09',
+            'is-vermelho': '#FF0000',
+            'is-vermelho-texto': '#C00000',
+            'is-laranja': '#FF330D',
+            'is-rosa': '#FF26FF',
+            'is-amarelo': '#FFEF00',
+            'is-amarelo-verde': '#99BE11',
+            'is-azul-claro': '#56ACDE',
+          },
+          fontFamily: {
+            sans: ['"Open Sans"', 'system-ui', 'sans-serif'],
+          },
         }
       }
     }
   </script>
+  <style>
+    /* F11, 3.9.5: fonte livre do texto, servida pelo próprio sistema (licença em fontes/OFL.txt). */
+    @font-face { font-family: 'Open Sans'; font-style: normal; font-weight: 400; font-display: swap;
+      src: url('{% static "sgis/fontes/open-sans-latin-400-normal.woff2" %}') format('woff2'); }
+    @font-face { font-family: 'Open Sans'; font-style: normal; font-weight: 600; font-display: swap;
+      src: url('{% static "sgis/fontes/open-sans-latin-600-normal.woff2" %}') format('woff2'); }
+    @font-face { font-family: 'Open Sans'; font-style: normal; font-weight: 700; font-display: swap;
+      src: url('{% static "sgis/fontes/open-sans-latin-700-normal.woff2" %}') format('woff2'); }
+
+    /* F11, 3.5.2: foco bem visível em todo elemento interativo. */
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible,
+    textarea:focus-visible, summary:focus-visible, trix-editor:focus, [tabindex]:focus-visible {
+      outline: 3px solid #00008F; outline-offset: 2px;
+    }
+    main:focus { outline: none; }
+  </style>
+  <style type="text/tailwindcss">
+    /* F11, 3.1.2 e 3.1.3: componentes definidos uma vez; as telas usam só estas classes. */
+    @layer components {
+      .largura-lista { @apply flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10; }
+      .largura-formulario { @apply flex-1 w-full max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10; }
+      .pular-para-conteudo {
+        @apply sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50
+               focus:px-4 focus:py-3 focus:rounded-lg focus:bg-white focus:text-is-azul
+               focus:font-semibold focus:shadow-lg;
+      }
+      .botao-principal {
+        @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-lg
+               bg-is-azul text-white text-sm font-semibold hover:bg-is-roxo transition duration-150;
+      }
+      .botao-secundario {
+        @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-lg
+               bg-white text-is-azul text-sm font-semibold border border-is-azul
+               hover:bg-slate-50 transition duration-150;
+      }
+      .botao-perigo {
+        @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-lg
+               bg-is-vermelho-texto text-white text-sm font-semibold hover:bg-red-800 transition duration-150;
+      }
+      .campo {
+        @apply block w-full px-3.5 py-2.5 text-sm text-slate-800 bg-white border border-slate-500
+               rounded-lg placeholder:text-slate-500 transition duration-150;
+      }
+      .campo-erro { @apply border-is-vermelho border-2; }
+      .erro-campo { @apply mt-1.5 text-sm font-medium text-is-vermelho-texto; }
+      .selo { @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap; }
+      .cartao { @apply bg-white rounded-2xl border border-slate-200 p-5 sm:p-6; }
+      .tabela-quadro { @apply overflow-x-auto bg-white rounded-2xl border border-slate-200; }
+      .tabela { @apply w-full text-sm text-left; }
+    }
+  </style>
   {# TXT-01: mini editor de texto formatado. Versão fixada; a limpeza é sempre no servidor (RN-19). #}
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/trix@2.1.19/dist/trix.css">
   <script src="https://cdn.jsdelivr.net/npm/trix@2.1.19/dist/trix.umd.min.js"></script>
@@ -46,19 +106,31 @@
     trix-toolbar [data-trix-action="decreaseNestingLevel"],
     trix-toolbar [data-trix-action="increaseNestingLevel"] { display: none; }
     trix-editor.trix-sgis {
-      min-height: 8rem; background: #fff; border: 1px solid #cbd5e1;
+      min-height: 8rem; background: #fff; border: 1px solid #64748B;
       border-radius: 0.5rem; padding: 0.625rem 0.875rem; font-size: 0.875rem;
     }
-    trix-editor.trix-sgis:focus { outline: 2px solid #1a6b4f; outline-offset: 1px; }
     /* O Tailwind zera listas e links; o texto formatado os devolve. */
     .texto-formatado ul { list-style: disc; padding-left: 1.25rem; }
     .texto-formatado ol { list-style: decimal; padding-left: 1.25rem; }
-    .texto-formatado a { color: #1a6b4f; text-decoration: underline; }
+    .texto-formatado a { color: #00008F; text-decoration: underline; }
     .texto-formatado p + p { margin-top: 0.5rem; }
   </style>
 </head>
 <body class="min-h-full font-sans antialiased text-slate-800 bg-slate-50 flex flex-col {% block body_class %}{% endblock %}">
-  {% block conteudo %}{% endblock %}
+  {# F11, 3.5.7: aparece ao receber o foco. #}
+  <a href="#conteudo" class="pular-para-conteudo">Ir para o conteúdo</a>
+
+  {% block cabecalho %}
+    {% if user.is_authenticated %}{% include "partials/header.html" %}{% endif %}
+  {% endblock %}
+
+  {# F11, 3.1: estrutura única; a tela escolhe só a largura (lista ou formulário). #}
+  <main id="conteudo" tabindex="-1" accesskey="1" class="{% block largura %}largura-lista{% endblock %}">
+    {% block voltar %}{% endblock %}
+    {% include "partials/mensagens.html" %}
+    {% block conteudo %}{% endblock %}
+  </main>
+
   <script>
     document.querySelectorAll('[data-mostrar-senha]').forEach(function (botao) {
       botao.addEventListener('click', function () {
@@ -73,6 +145,28 @@
         botao.querySelector('[data-icone-senha="fechado"]').classList.toggle('hidden', !mostrando);
         botao.querySelector('[data-icone-senha="aberto"]').classList.toggle('hidden', mostrando);
       });
+    });
+
+    // F11, 3.5.7: Alt + 1 vai ao conteúdo e Alt + 2 ao menu, também onde o navegador
+    // não usa Alt para accesskey.
+    document.addEventListener('keydown', function (evento) {
+      if (!evento.altKey || evento.ctrlKey || evento.metaKey) return;
+      var elemento = null;
+      if (evento.key === '1') {
+        elemento = document.getElementById('conteudo');
+      } else if (evento.key === '2') {
+        // O menu visível: em linha na tela larga, ou o botão "Menu" no celular.
+        elemento = Array.prototype.find.call(document.querySelectorAll('[data-menu]'), function (menu) {
+          return menu.offsetParent !== null || getComputedStyle(menu).position === 'fixed';
+        });
+        if (elemento && elemento.tagName === 'DETAILS') {
+          elemento.open = true;
+          elemento = elemento.querySelector('summary');
+        }
+      }
+      if (!elemento) return;
+      evento.preventDefault();
+      elemento.focus();
     });
   </script>
 </body>

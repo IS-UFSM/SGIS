@@ -7,11 +7,7 @@ from . import regras
 from .models import AtividadeTrilha, Inscricao, Trilha
 from .regras_painel import Situacao
 
-CLASSES_INPUT = (
-    'w-full px-3.5 py-2.5 text-slate-800 bg-slate-50 border border-slate-300 '
-    'rounded-lg focus:outline-none focus:border-brand focus:ring-4 focus:ring-brand/10 '
-    'placeholder:text-slate-400 transition duration-150'
-)
+CLASSES_INPUT = 'campo'  # F11: componente definido no base.html
 
 
 class TrilhaForm(forms.ModelForm):

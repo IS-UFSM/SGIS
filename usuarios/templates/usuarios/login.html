@@ -1,18 +1,19 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block titulo %}Entrar — SGIS{% endblock %}
-{% block body_class %}bg-gradient-to-br from-emerald-50 via-teal-50 to-sky-50 justify-center items-center p-4{% endblock %}
+{% block cabecalho %}{% endblock %}
+{% block largura %}largura-formulario{% endblock %}
 
 {% block conteudo %}
-<main class="w-full max-w-md">
-  <div class="bg-white rounded-2xl shadow-xl shadow-slate-200/60 border border-slate-100 p-8 sm:p-10">
+  <div class="max-w-md mx-auto sm:mt-6 bg-white rounded-2xl shadow-xl shadow-slate-200/60 border border-slate-200 p-8 sm:p-10">
 
     <div class="text-center mb-8">
-      <div class="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-brand/10 text-brand font-black text-xl mb-3 tracking-wider">
-        SGIS
-      </div>
+      {# F11, 3.9.2 e decisão 7.13: marca vertical oficial, sobre fundo branco, acima do mínimo de 83 × 54 px. #}
+      <img src="{% static 'sgis/marca/marca-is-vertical.png' %}" alt="Incubadora Social UFSM"
+           width="179" height="116" class="mx-auto mb-6">
       <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Acesso ao Sistema</h1>
-      <p class="text-sm text-slate-500 mt-1">Sistema de Gestão da Incubadora Social</p>
+      <p class="text-sm text-slate-600 mt-1">Sistema de Gestão da Incubadora Social</p>
     </div>
 
     {% if form.non_field_errors %}
@@ -57,7 +58,7 @@
         {% endif %}
       </div>
 
-      <button type="submit" class="w-full mt-2 py-3 px-4 bg-brand hover:bg-brand-hover text-white font-semibold rounded-lg shadow-md shadow-brand/20 active:scale-[0.99] transition duration-150 cursor-pointer">
+      <button type="submit" class="w-full mt-2 py-3 px-4 bg-is-azul hover:bg-is-roxo text-white font-semibold rounded-lg shadow-md shadow-is-azul/20 active:scale-[0.99] transition duration-150 cursor-pointer">
         Entrar
       </button>
     </form>
@@ -69,5 +70,4 @@
     </div>
 
   </div>
-</main>
 {% endblock %}

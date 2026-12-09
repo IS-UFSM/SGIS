@@ -86,7 +86,7 @@ class ContatoForm(forms.ModelForm):
             'email': forms.EmailInput(attrs={'placeholder': 'Ex.: maria@atelie.com', 'class': CLASSES_INPUT}),
             'telefone': forms.TextInput(attrs={'placeholder': 'Ex.: (55) 99999-0000', 'class': CLASSES_INPUT}),
             'responsavel': forms.CheckboxInput(attrs={
-                'class': 'h-4 w-4 rounded border-slate-300 text-brand focus:ring-brand',
+                'class': 'h-4 w-4 rounded border-slate-500 text-is-azul',
             }),
         }
 

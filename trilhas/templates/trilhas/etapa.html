@@ -2,22 +2,16 @@
 
 {% block titulo %}Etapa de {{ empreendimento.nome }} — SGIS{% endblock %}
 
+{% block largura %}largura-formulario{% endblock %}
+
+{% block voltar %}{% url 'trilhas:inscricoes' as destino %}{% include "partials/voltar.html" with url=destino rotulo="Inscrições" %}{% endblock %}
+
 {% block conteudo %}
-{% include 'partials/header.html' %}
-
-<main class="flex-1 max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-10 w-full">
-  <a href="{% url 'trilhas:inscricoes' %}" class="text-sm font-medium text-brand hover:underline">← Inscrições</a>
-
   <div class="mt-3">
     <h1 class="text-2xl font-bold text-slate-900">{{ empreendimento.nome }}</h1>
     <p class="text-slate-500 mt-1 text-sm">Etapa da incubação: Pré-incubação → Incubação → Desincubação.</p>
   </div>
 
-  {% for mensagem in messages %}
-    <div class="mt-6 p-4 rounded-xl text-sm {% if mensagem.tags == 'error' %}bg-red-50 border border-red-200 text-red-700{% else %}bg-emerald-50 border border-emerald-200 text-emerald-800{% endif %}" role="status">
-      {{ mensagem }}
-    </div>
-  {% endfor %}
 
   {% if not empreendimento.ativo %}
     <div class="mt-6 p-4 rounded-xl bg-slate-100 border border-slate-200 text-sm text-slate-700" role="note">
@@ -58,13 +52,13 @@
               {% if proxima %}
                 <button type="submit"
                         onclick="return confirm('Concluir a {{ inscricao.trilha.get_etapa_display }} e inscrever na {{ proxima }}?')"
-                        class="py-2.5 px-4 bg-brand hover:bg-brand-hover text-white text-sm font-semibold rounded-lg shadow-md shadow-brand/20 active:scale-[0.99] transition duration-150 cursor-pointer">
+                        class="py-2.5 px-4 bg-is-azul hover:bg-is-roxo text-white text-sm font-semibold rounded-lg shadow-md shadow-is-azul/20 active:scale-[0.99] transition duration-150 cursor-pointer">
                   Avançar para {{ proxima }}
                 </button>
               {% else %}
                 <button type="submit"
                         onclick="return confirm('Concluir a Desincubação e encerrar a incubação deste empreendimento?')"
-                        class="py-2.5 px-4 bg-brand hover:bg-brand-hover text-white text-sm font-semibold rounded-lg shadow-md shadow-brand/20 active:scale-[0.99] transition duration-150 cursor-pointer">
+                        class="py-2.5 px-4 bg-is-azul hover:bg-is-roxo text-white text-sm font-semibold rounded-lg shadow-md shadow-is-azul/20 active:scale-[0.99] transition duration-150 cursor-pointer">
                   Encerrar a incubação
                 </button>
               {% endif %}
@@ -88,7 +82,7 @@
               {{ form.etapa }}
             </div>
             <button type="submit"
-                    class="py-2.5 px-4 bg-brand hover:bg-brand-hover text-white text-sm font-semibold rounded-lg shadow-md shadow-brand/20 active:scale-[0.99] transition duration-150 cursor-pointer">
+                    class="py-2.5 px-4 bg-is-azul hover:bg-is-roxo text-white text-sm font-semibold rounded-lg shadow-md shadow-is-azul/20 active:scale-[0.99] transition duration-150 cursor-pointer">
               Definir etapa
             </button>
           </form>
@@ -96,5 +90,4 @@
       {% endif %}
     {% endif %}
   </section>
-</main>
 {% endblock %}

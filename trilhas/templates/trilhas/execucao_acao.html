@@ -2,10 +2,9 @@
 
 {% block titulo %}{{ rotulo }} — SGIS{% endblock %}
 
-{% block conteudo %}
-{% include 'partials/header.html' %}
+{% block largura %}largura-formulario{% endblock %}
 
-<main class="flex-1 max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-10 w-full">
+{% block conteudo %}
   <div class="bg-white rounded-2xl border border-slate-200/80 p-8 shadow-sm">
     <h1 class="text-xl font-bold text-slate-900">{{ rotulo }}</h1>
     {% if acao == 'marcar' %}
@@ -58,11 +57,10 @@
       <a href="{% url 'trilhas:execucao' execucao.pk %}" class="py-2.5 px-4 text-sm font-semibold text-slate-600 border border-slate-300 rounded-lg hover:bg-slate-50 transition duration-150">
         Cancelar
       </a>
-      <button type="submit" class="py-2.5 px-4 bg-brand hover:bg-brand-hover text-white text-sm font-semibold rounded-lg shadow-md shadow-brand/20 transition duration-150 cursor-pointer">
+      <button type="submit" class="py-2.5 px-4 bg-is-azul hover:bg-is-roxo text-white text-sm font-semibold rounded-lg shadow-md shadow-is-azul/20 transition duration-150 cursor-pointer">
         {{ rotulo }}
       </button>
       </div>
     </form>
   </div>
-</main>
 {% endblock %}

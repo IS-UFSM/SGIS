@@ -15,7 +15,7 @@
         {% endif %}
         <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
           <p class="text-xs text-slate-500">A conta do empreendimento também lê o prontuário.</p>
-          <button type="submit" class="py-2.5 px-4 bg-brand hover:bg-brand-hover text-white text-sm font-semibold rounded-lg shadow-md shadow-brand/20 transition duration-150 cursor-pointer">Registrar nota</button>
+          <button type="submit" class="py-2.5 px-4 bg-is-azul hover:bg-is-roxo text-white text-sm font-semibold rounded-lg shadow-md shadow-is-azul/20 transition duration-150 cursor-pointer">Registrar nota</button>
         </div>
       </form>
     {% else %}
@@ -43,11 +43,11 @@
   {% if notas.has_other_pages %}
     <nav class="mt-4 flex items-center justify-between text-sm" aria-label="Páginas do prontuário">
       {% if notas.has_previous %}
-        <a href="?notas={{ notas.previous_page_number }}#prontuario" class="font-semibold text-brand hover:underline">&larr; Mais recentes</a>
+        <a href="?notas={{ notas.previous_page_number }}#prontuario" class="font-semibold text-is-azul hover:underline">&larr; Mais recentes</a>
       {% else %}<span></span>{% endif %}
       <span class="text-slate-500">Página {{ notas.number }} de {{ notas.paginator.num_pages }}</span>
       {% if notas.has_next %}
-        <a href="?notas={{ notas.next_page_number }}#prontuario" class="font-semibold text-brand hover:underline">Mais antigas &rarr;</a>
+        <a href="?notas={{ notas.next_page_number }}#prontuario" class="font-semibold text-is-azul hover:underline">Mais antigas &rarr;</a>
       {% else %}<span></span>{% endif %}
     </nav>
   {% endif %}
