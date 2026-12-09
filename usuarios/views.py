@@ -55,6 +55,17 @@ def logout_view(request):
     return redirect('login')
 
 
+# F11, decisão 7.10: os atalhos do Início da IS, um para cada área dela.
+ATALHOS_DA_IS = [
+    ('Contas', 'contas', 'Professores e contas dos empreendimentos.'),
+    ('Empreendimentos', 'empreendimentos:lista', 'Perfis, etapas e contatos.'),
+    ('Trilhas', 'trilhas:todas', 'Trilhas de etapa e personalizadas.'),
+    ('Inscrições', 'trilhas:inscricoes', 'Inscrever, pausar, concluir e cancelar.'),
+    ('Fila de validação', 'trilhas:fila_validacao', 'Atividades aguardando validação.'),
+    ('Banners', 'banners:lista', 'Avisos com imagem no Início de cada papel.'),
+]
+
+
 @login_required
 def home_view(request):
     """Início de cada papel (F10, 3.5.4), com os banners destinados a ele (BAN-03)."""
@@ -67,7 +78,10 @@ def home_view(request):
     modelo = {
         Usuario.Papel.EMPREENDEDOR: 'usuarios/inicio_empreendedor.html',  # F10, decisão 7.2
     }.get(request.user.papel, 'usuarios/home.html')
-    return render(request, modelo, {'banners': regras_banners.banners_do_inicio(request.user)})
+    return render(request, modelo, {
+        'banners': regras_banners.banners_do_inicio(request.user),
+        'atalhos': ATALHOS_DA_IS,
+    })
 
 
 @papel_requerido(Usuario.Papel.IS)

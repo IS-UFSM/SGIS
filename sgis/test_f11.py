@@ -538,3 +538,47 @@ class ListasTests(Base):
         resposta = self.client.get(reverse('trilhas:minhas'))
         self.assertContains(resposta, 'Você ainda não criou nenhuma trilha.')
         self.assertContains(resposta, 'Crie a primeira')
+
+
+class VocabularioTests(Base):
+    """T6: vocabulário da spec e Início da IS (3.7.2; decisões 7.3, 7.4, 7.5 e 7.10)."""
+
+    def test_decisao_7_3_novo_empreendimento_na_lista(self):
+        """Decisão 7.3: o botão da lista de empreendimentos é "Novo empreendimento"."""
+        self.entrar(self.is_)
+        resposta = self.client.get(reverse('empreendimentos:lista'))
+        self.assertContains(resposta, 'Novo empreendimento')
+        self.assertNotContains(resposta, 'Novo empreendedor')
+
+    def test_decisao_7_4_rotulo_papel_no_cadastro(self):
+        """Decisão 7.4: o campo `papel` se chama "Papel", não "Perfil"."""
+        self.entrar(self.is_)
+        resposta = self.client.get(reverse('criar_usuario'))
+        self.assertRegex(resposta.content.decode(), r'<label[^>]*>\s*Papel')
+        self.assertNotRegex(resposta.content.decode(), r'<label[^>]*>\s*Perfil')
+
+    def test_decisao_7_5_empreendedor_nao_ve_o_estado_da_trilha(self):
+        """Decisão 7.5: o empreendedor vê o estado da inscrição, não o da trilha."""
+        from trilhas import regras
+        from trilhas.models import AtividadeTrilha
+        AtividadeTrilha.objects.create(trilha=self.trilha, titulo='Planilha', ordem=1, dias_apos_inscricao=7)
+        regras.publicar(self.trilha, self.professor)
+        regras.inscrever(self.empreendimento, self.trilha, self.is_)
+        self.entrar(self.empreendedor)
+        for rota, args in (('trilhas:inscritas', []), ('trilhas:detalhe', [self.trilha.pk])):
+            with self.subTest(rota=rota):
+                resposta = self.client.get(reverse(rota, args=args))
+                self.assertContains(resposta, '>Ativa</span>')        # a inscrição
+                self.assertNotContains(resposta, '>Publicada</span>')  # a trilha
+        self.entrar(self.professor)
+        self.assertContains(self.client.get(reverse('trilhas:detalhe', args=[self.trilha.pk])), '>Publicada</span>')
+
+    def test_decisao_7_10_inicio_da_is_so_com_atalhos(self):
+        """Decisão 7.10: sem o aviso de implantação; um atalho para cada área da IS."""
+        from usuarios.views import ATALHOS_DA_IS
+        self.entrar(self.is_)
+        resposta = self.client.get(reverse('home'))
+        self.assertNotContains(resposta, 'implantação')
+        for rotulo, rota, _ in ATALHOS_DA_IS:
+            with self.subTest(atalho=rotulo):
+                self.assertContains(resposta, f'href="{reverse(rota)}"')
