@@ -23,10 +23,13 @@
       {% for numero in empreendimentos.situacao %}{% include "estatisticas/_numero.html" %}{% endfor %}
     </dl>
     <h3 class="mt-6 text-sm font-semibold uppercase tracking-wide text-slate-600">Ativos por etapa atual</h3>
-    <dl class="mt-2 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {% for numero in empreendimentos.por_etapa %}{% include "estatisticas/_numero.html" %}{% endfor %}
-      {% include "estatisticas/_numero.html" with numero=empreendimentos.concluiram %}
-    </dl>
+    <div class="mt-2 grid gap-4 lg:grid-cols-2 lg:items-start">
+      {% include "estatisticas/_barras.html" with barras=barras_etapa titulo="Empreendimentos ativos por etapa atual" %}
+      <dl class="grid gap-4 sm:grid-cols-2">
+        {% for numero in empreendimentos.por_etapa %}{% include "estatisticas/_numero.html" %}{% endfor %}
+        {% include "estatisticas/_numero.html" with numero=empreendimentos.concluiram %}
+      </dl>
+    </div>
   </section>
 
   <section aria-labelledby="titulo-inscricoes" class="mt-10">
@@ -71,9 +74,12 @@
       {% include "estatisticas/_numero.html" with numero=atividades.atrasadas %}
     </dl>
     <h3 class="mt-6 text-sm font-semibold uppercase tracking-wide text-slate-600">Por status</h3>
-    <dl class="mt-2 grid gap-4 sm:grid-cols-2">
-      {% for numero in atividades.por_status %}{% include "estatisticas/_numero.html" %}{% endfor %}
-    </dl>
+    <div class="mt-2 grid gap-4 lg:grid-cols-2 lg:items-start">
+      {% include "estatisticas/_barras.html" with barras=barras_status titulo="Atividades por status" %}
+      <dl class="grid gap-4 sm:grid-cols-2">
+        {% for numero in atividades.por_status %}{% include "estatisticas/_numero.html" %}{% endfor %}
+      </dl>
+    </div>
   </section>
 
   <section aria-labelledby="titulo-fila" class="mt-10">

@@ -1,0 +1,15 @@
+{# F9, 3.3 (EST-03): barras em HTML, com o número escrito em cada uma, sem depender da cor (RNF-05). #}
+{# Recebe `barras` [(Numero, largura em %)] e `titulo`; as explicações estão nos números ao lado (3.4.4). #}
+<figure class="cartao">
+  <figcaption class="text-sm font-semibold text-slate-700">{{ titulo }}</figcaption>
+  <ul class="mt-3 space-y-2">
+    {% for numero, largura in barras %}
+      <li class="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-sm">
+        <span class="text-slate-700">{{ numero.rotulo }}</span>
+        <span class="h-3 rounded-full bg-slate-100" aria-hidden="true"><span class="block h-3 rounded-full bg-is-azul" style="width: {{ largura }}%"></span></span>
+        <span class="font-semibold tabular-nums text-slate-900">{{ numero.valor }}</span>
+      </li>
+    {% endfor %}
+  </ul>
+  <p class="mt-3 text-xs text-slate-600">Como cada número é calculado está nos quadros deste bloco.</p>
+</figure>
