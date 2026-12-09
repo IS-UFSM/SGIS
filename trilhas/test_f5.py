@@ -196,6 +196,35 @@ class MarcarTests(CenarioDeExecucao):
         self.assertEqual(execucao.status, Execucao.Status.CONCLUIDA)
         self.assertEqual(execucao.historico.get().acao, HistoricoExecucao.Acao.MARCADA)
 
+    def test_a09_desfazer_volta_a_pendente_e_concluida_nao_desfaz(self):
+        """A-09 (EXE-05, S): Aguardando validação volta a Pendente, com confirmação e histórico;
+        Concluída não tem como desfazer; outra conta recebe 403."""
+        execucao = self.execucao(self.com_validacao)
+        self.marcar(execucao)
+        self.client.force_login(self.conta_a)
+        self.assertContains(self.client.get(self.url(execucao)), self.url(execucao, 'desfazer'))
+        confirmacao = self.client.get(self.url(execucao, 'desfazer'))
+        self.assertContains(confirmacao, 'Desfazer a marcação')
+        execucao.refresh_from_db()
+        self.assertEqual(execucao.status, Execucao.Status.AGUARDANDO)  # o GET não muda nada
+
+        self.assertEqual(self.acao(execucao, 'desfazer', self.b.representante).status_code, 403)
+        resposta = self.acao(execucao, 'desfazer', self.conta_a)
+        self.assertRedirects(resposta, reverse('trilhas:detalhe', args=[self.trilha.pk]))
+        execucao.refresh_from_db()
+        self.assertEqual(execucao.status, Execucao.Status.PENDENTE)
+        self.assertEqual(execucao.historico.last().acao, HistoricoExecucao.Acao.DESFEITA)
+        self.assertFalse(regras_execucao.fila_validacao(self.prof_x).filter(pk=execucao.pk).exists())
+
+        concluida = self.execucao(self.sem_validacao)
+        self.marcar(concluida)
+        resposta = self.acao(concluida, 'desfazer', self.conta_a)
+        self.assertRedirects(resposta, self.url(concluida))
+        concluida.refresh_from_db()
+        self.assertEqual(concluida.status, Execucao.Status.CONCLUIDA)
+        self.client.force_login(self.conta_a)
+        self.assertNotContains(self.client.get(self.url(concluida)), self.url(concluida, 'desfazer'))
+
     def test_a06_inscricao_pausada_sem_botao_e_marcacao_forjada_recusada(self):
         """A-06 (EXE-04, INS-08): pausada, o empreendedor vê as atividades e não marca."""
         execucao = self.execucao(self.com_validacao)

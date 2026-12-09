@@ -41,7 +41,7 @@ urlpatterns = [
     path('validacao/', views.fila_validacao_view, name='fila_validacao'),
     path('atividades/', views.minhas_atividades_view, name='minhas_atividades'),
     re_path(
-        r'^execucoes/(?P<pk>\d+)/(?P<acao>marcar|validar|devolver)/$',
+        r'^execucoes/(?P<pk>\d+)/(?P<acao>marcar|desfazer|validar|devolver)/$',
         views.execucao_acao_view,
         name='execucao_acao',
     ),

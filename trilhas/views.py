@@ -474,6 +474,7 @@ def _execucao(pk):
 # Ação -> (rótulo do botão, mensagem de sucesso, rótulo do texto ou None, para onde volta).
 ACOES_EXECUCAO = {
     'marcar': ('Marcar como concluída', 'Atividade marcada como concluída.', None, 'trilha'),
+    'desfazer': ('Desfazer a marcação', 'Marcação desfeita.', None, 'trilha'),
     'validar': ('Validar', 'Atividade validada.', None, 'fila'),
     'devolver': ('Devolver', 'Atividade devolvida ao empreendimento.', 'Comentário', 'fila'),
 }
