@@ -10,12 +10,13 @@ from empreendimentos.models import Empreendimento
 from usuarios.decorators import papel_requerido
 from usuarios.models import Usuario
 
-from . import regras, regras_execucao
+from . import regras, regras_execucao, regras_painel
 from .forms import (
     AtividadeForm,
     AtividadeTextoForm,
     ComentarioExecucaoForm,
     FiltroAtividadesForm,
+    FiltroPainelForm,
     DefinirEtapaForm,
     InscricaoForm,
     InscricaoLoteForm,
@@ -602,3 +603,27 @@ def desistir_view(request, pk):
         messages.error(request, str(erro))
         return redirect('trilhas:inscritas')
     return render(request, 'trilhas/desistir.html', {'inscricao': inscricao})
+
+
+@papel_requerido(Usuario.Papel.PROFESSOR)
+def painel_view(request):
+    """PRO-01, PRO-02, PRO-03 (F6, plano 3): os empreendimentos que o professor atende, com a
+    situação, paginados. A IS, o empreendedor e o admin recebem 403 (A-08)."""
+    form = FiltroPainelForm(request.GET or None, professor=request.user)
+    filtros = form.cleaned_data if form.is_valid() else {}
+    itens = regras_painel.painel(
+        request.user,
+        situacao=filtros.get('situacao') or None,
+        trilha=filtros.get('trilha'),
+        desativados=bool(filtros.get('desativados')),
+    )
+    filtrado = any(filtros.values())
+    pagina = Paginator(itens, 20).get_page(request.GET.get('pagina'))
+    parametros = request.GET.copy()
+    parametros.pop('pagina', None)
+    return render(request, 'trilhas/painel.html', {
+        'form': form,
+        'pagina': pagina,
+        'filtrado': filtrado,
+        'parametros': parametros.urlencode(),
+    })

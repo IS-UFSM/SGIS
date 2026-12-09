@@ -9,6 +9,9 @@
 
     <div class="flex items-center gap-3 sm:gap-4">
       {% if user.papel == 'professor' %}
+        <a href="{% url 'trilhas:painel' %}" class="text-sm font-medium text-slate-600 hover:text-brand transition duration-150">
+          Painel
+        </a>
         <a href="{% url 'trilhas:minhas' %}" class="text-sm font-medium text-slate-600 hover:text-brand transition duration-150">
           Minhas trilhas
         </a>

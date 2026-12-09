@@ -8,6 +8,7 @@ urlpatterns = [
     path('', views.minhas_trilhas_view, name='minhas'),
     path('todas/', views.todas_trilhas_view, name='todas'),
     path('inscritas/', views.trilhas_inscritas_view, name='inscritas'),
+    path('painel/', views.painel_view, name='painel'),
     path('nova/', views.criar_trilha_view, name='criar'),
     path('<int:pk>/', views.detalhe_trilha_view, name='detalhe'),
     path('<int:pk>/editar/', views.editar_trilha_view, name='editar'),

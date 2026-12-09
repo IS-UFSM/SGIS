@@ -11,7 +11,7 @@ from django.db.models import Count, Exists, OuterRef, Prefetch, Q
 from django.utils import timezone
 
 from . import regras
-from .models import Execucao, HistoricoExecucao, Inscricao
+from .models import Execucao, HistoricoExecucao, Inscricao, Trilha
 from .regras_execucao import consideradas, filtro_atrasadas
 
 
@@ -109,6 +109,12 @@ class ItemPainel:
     def rotulo_situacao(self):
         return Situacao(self.situacao).label
 
+    @property
+    def rotulo_etapa(self):
+        """A etapa atual (INS-05), anotada na consulta por `regras.anotar_etapa_atual`."""
+        etapa = self.empreendimento.etapa_atual
+        return Trilha.Etapa(etapa).label if etapa else 'Sem etapa'
+
 
 def painel(professor, situacao=None, trilha=None, desativados=False, hoje=None):
     """PRO-01, PRO-02, PRO-03 (plano 2.3): os empreendimentos que o professor atende, com
@@ -125,7 +131,7 @@ def painel(professor, situacao=None, trilha=None, desativados=False, hoje=None):
         empreendimentos = empreendimentos.filter(desativado_em__isnull=True)
     if trilha is not None:
         empreendimentos = empreendimentos.filter(inscricoes__trilha=trilha)
-    empreendimentos = empreendimentos.prefetch_related(Prefetch(
+    empreendimentos = regras.anotar_etapa_atual(empreendimentos).prefetch_related(Prefetch(
         'inscricoes',
         queryset=(
             Inscricao.objects.filter(trilha__usuario_criador=professor)

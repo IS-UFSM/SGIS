@@ -90,7 +90,7 @@ class LoginESessaoTests(TestCase):
             (Usuario.objects.create_user(
                 'professor@escola.com', 'Professor', 'senha-forte-123',
                 papel=Usuario.Papel.PROFESSOR,
-            ), reverse('trilhas:minhas')),
+            ), reverse('trilhas:painel')),
             (empreendedor, reverse('trilhas:inscritas')),
             (Usuario.objects.create_superuser(
                 'admin@escola.com', 'Admin', 'senha-forte-123',

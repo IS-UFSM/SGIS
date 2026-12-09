@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+
+{% block titulo %}Painel — SGIS{% endblock %}
+
+{% block conteudo %}
+{% include 'partials/header.html' %}
+
+<main class="flex-1 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 w-full">
+  <h1 class="text-2xl font-bold text-slate-900">Painel</h1>
+  <p class="mt-1 text-sm text-slate-500">Os empreendimentos inscritos nas suas trilhas, primeiro os que precisam de atenção.</p>
+
+  <form method="get" class="mt-6 flex flex-wrap items-end gap-3">
+    <div>
+      <label for="{{ form.situacao.id_for_label }}" class="block text-sm font-semibold text-slate-700 mb-1.5">{{ form.situacao.label }}</label>
+      {{ form.situacao }}
+    </div>
+    <div>
+      <label for="{{ form.trilha.id_for_label }}" class="block text-sm font-semibold text-slate-700 mb-1.5">{{ form.trilha.label }}</label>
+      {{ form.trilha }}
+    </div>
+    <label class="flex items-center gap-2 py-2.5 text-sm text-slate-700">
+      {{ form.desativados }} {{ form.desativados.label }}
+    </label>
+    <button type="submit" class="py-2.5 px-4 text-sm font-semibold text-slate-700 border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer">Filtrar</button>
+    {% if filtrado %}
+      <a href="{% url 'trilhas:painel' %}" class="py-2.5 text-sm font-semibold text-brand hover:underline">Limpar filtros</a>
+    {% endif %}
+  </form>
+
+  <ul class="mt-6 space-y-4">
+    {% for item in pagina %}
+      <li class="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="font-semibold text-slate-900"><a href="{% url 'empreendimentos:perfil' item.empreendimento.pk %}" class="hover:text-brand hover:underline">{{ item.empreendimento.nome }}</a></h2>
+            <p class="mt-1 text-sm text-slate-500">Etapa: {{ item.rotulo_etapa }}{% if not item.empreendimento.ativo %} · desativado{% endif %}</p>
+          </div>
+          {% if item.situacao == 'atencao' %}
+            <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-red-100 text-red-800">{{ item.rotulo_situacao }}</span>
+          {% elif item.situacao == 'em_dia' %}
+            <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-800">{{ item.rotulo_situacao }}</span>
+          {% elif item.situacao == 'sem_atividades' %}
+            <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-slate-200 text-slate-700">{{ item.rotulo_situacao }}</span>
+          {% else %}
+            <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-sky-100 text-sky-800">{{ item.rotulo_situacao }}</span>
+          {% endif %}
+        </div>
+
+        <ul class="mt-4 divide-y divide-slate-100 border-t border-slate-100">
+          {% for inscricao, numeros in item.inscricoes %}
+            <li class="py-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+              <a href="{% url 'trilhas:detalhe' inscricao.trilha_id %}" class="font-semibold text-slate-800 hover:text-brand hover:underline">{{ inscricao.trilha.titulo }}</a>
+              <span class="text-slate-500">{{ inscricao.rotulo_status }}</span>
+              {% if inscricao.status == 'ativa' or inscricao.status == 'pausada' %}
+                <span class="text-slate-700">{% include 'trilhas/_progresso.html' with concluidas=numeros.obrigatorias_concluidas total=numeros.obrigatorias %}</span>
+                {% if numeros.aguardando %}
+                  <a href="{% url 'trilhas:fila_validacao' %}?inscricao={{ inscricao.pk }}" class="font-semibold text-brand hover:underline">{{ numeros.aguardando }} aguardando validação</a>
+                {% else %}
+                  <span class="text-slate-500">0 aguardando validação</span>
+                {% endif %}
+                <span class="{% if numeros.atrasadas %}font-semibold text-red-700{% else %}text-slate-500{% endif %}">{{ numeros.atrasadas }} atrasada{{ numeros.atrasadas|pluralize }}</span>
+              {% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      </li>
+    {% empty %}
+      <li class="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center text-slate-600">
+        {% if filtrado %}Nenhum resultado para os filtros.{% else %}Nenhum empreendimento inscrito nas suas trilhas.{% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+
+  {% if pagina.has_other_pages %}
+    <nav class="mt-6 flex items-center justify-between text-sm" aria-label="Páginas">
+      {% if pagina.has_previous %}
+        <a href="?{% if parametros %}{{ parametros }}&amp;{% endif %}pagina={{ pagina.previous_page_number }}" class="font-semibold text-brand hover:underline">&larr; Anteriores</a>
+      {% else %}<span></span>{% endif %}
+      <span class="text-slate-500">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+      {% if pagina.has_next %}
+        <a href="?{% if parametros %}{{ parametros }}&amp;{% endif %}pagina={{ pagina.next_page_number }}" class="font-semibold text-brand hover:underline">Próximas &rarr;</a>
+      {% else %}<span></span>{% endif %}
+    </nav>
+  {% endif %}
+</main>
+{% endblock %}
