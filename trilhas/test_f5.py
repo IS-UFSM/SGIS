@@ -289,7 +289,7 @@ class MarcarTests(CenarioDeExecucao):
     def test_a27_execucao_de_atividade_arquivada_nao_muda(self):
         """A-27 (3.1.6, decisão 7.8): marcar a execução de atividade arquivada é recusado.
 
-        As tarefas T3, T7 e T9 acrescentam validar, devolver, reabrir e liberar.
+        Validar, devolver, reabrir, desfazer e liberar têm os próprios testes de A-27.
         """
         execucao = self.execucao(self.com_validacao)
         regras.arquivar_atividade(self.com_validacao, self.prof_x)
@@ -349,22 +349,49 @@ class ValidarDevolverTests(CenarioDeExecucao):
         self.assertEqual(execucao.status, Execucao.Status.CONCLUIDA)  # o progresso é da T5
 
     def test_a11_so_o_dono_valida_devolve_e_reabre(self):
-        """A-11 (RN-04): outro professor, a IS na trilha de professor e a conta de A: 403.
-
-        Validar e devolver; a T9 acrescenta reabrir.
-        """
+        """A-11 (RN-04): outro professor, a IS na trilha de professor e a conta de A: 403
+        para validar, devolver e reabrir."""
         execucao = self.aguardando()
+        concluida = self.execucao(self.sem_validacao)
+        regras_execucao.executar(concluida, self.conta_a, 'marcar')
         prof_y = criar_usuario('y@ufsm.br', Usuario.Papel.PROFESSOR)
         for usuario in (prof_y, self.is_user, self.conta_a):
-            for acao in ('validar', 'devolver'):
+            for alvo, acao in ((execucao, 'validar'), (execucao, 'devolver'), (concluida, 'reabrir')):
                 with self.subTest(usuario=usuario.email, acao=acao):
                     self.assertEqual(
-                        self.acao(execucao, acao, usuario, texto='<p>Ok</p>').status_code, 403,
+                        self.acao(alvo, acao, usuario, texto='<p>Ok</p>').status_code, 403,
                     )
-                    self.assertEqual(self.client.get(self.url(execucao, acao)).status_code, 403)
+                    self.assertEqual(self.client.get(self.url(alvo, acao)).status_code, 403)
         execucao.refresh_from_db()
+        concluida.refresh_from_db()
         self.assertEqual(execucao.status, Execucao.Status.AGUARDANDO)
         self.assertEqual(execucao.historico.count(), 1)
+        self.assertEqual(concluida.status, Execucao.Status.CONCLUIDA)
+
+    def test_a12_reabrir_exige_motivo_e_volta_a_pendente(self):
+        """A-12 (EXE-07, S): sem motivo, recusa; com motivo, Pendente, e A vê o motivo."""
+        execucao = self.aguardando()
+        self.acao(execucao, 'validar', self.prof_x)
+        for vazio in ('', '<p> </p>'):
+            with self.subTest(texto=vazio):
+                resposta = self.acao(execucao, 'reabrir', self.prof_x, texto=vazio)
+                self.assertEqual(resposta.status_code, 200)
+                self.assertTrue(resposta.context['form'].has_error('texto'))
+        with self.assertRaises(RegraViolada):
+            regras_execucao.executar(execucao, self.prof_x, 'reabrir', '<p> </p>')
+        execucao.refresh_from_db()
+        self.assertEqual(execucao.status, Execucao.Status.CONCLUIDA)
+
+        resposta = self.acao(execucao, 'reabrir', self.prof_x, texto='<p>Falta a <strong>planilha</strong>.</p>')
+        self.assertRedirects(resposta, self.url(execucao))
+        execucao.refresh_from_db()
+        self.assertEqual(execucao.status, Execucao.Status.PENDENTE)
+        linha = execucao.historico.last()
+        self.assertEqual((linha.acao, linha.autor), (HistoricoExecucao.Acao.REABERTA, self.prof_x))
+        self.client.force_login(self.conta_a)
+        pagina = self.client.get(self.url(execucao))
+        self.assertContains(pagina, '<strong>planilha</strong>', html=False)
+        self.assertContains(pagina, self.url(execucao, 'marcar'))
 
     def test_a12b_valida_com_pausada_e_recusa_com_encerrada(self):
         """A-12b (3.3.3): valida com a inscrição pausada; concluída ou cancelada, recusa."""
@@ -384,6 +411,30 @@ class ValidarDevolverTests(CenarioDeExecucao):
                     self.assertRedirects(resposta, self.url(execucao))
                 execucao.refresh_from_db()
                 self.assertEqual(execucao.status, Execucao.Status.AGUARDANDO)
+
+    def test_a27_reabrir_e_desfazer_de_atividade_arquivada_sao_recusados(self):
+        """A-27 (decisão 7.8) e A-12b (3.3.3): reabrir com atividade arquivada ou inscrição
+        encerrada é recusado; desfazer com atividade arquivada também."""
+        concluida = self.aguardando()
+        self.acao(concluida, 'validar', self.prof_x)
+        aguardando = self.execucao(self.com_validacao, self.inscricao_b)
+        regras_execucao.executar(aguardando, self.b.representante, 'marcar')
+        regras.arquivar_atividade(self.com_validacao, self.prof_x)
+        with self.assertRaises(RegraViolada):
+            regras_execucao.executar(concluida, self.prof_x, 'reabrir', '<p>Motivo</p>')
+        with self.assertRaises(RegraViolada):
+            regras_execucao.executar(aguardando, self.b.representante, 'desfazer')
+
+        sem_validacao = self.execucao(self.sem_validacao)
+        regras_execucao.executar(sem_validacao, self.conta_a, 'marcar')
+        regras.alterar_status(self.inscricao, self.is_user, 'cancelar')
+        with self.assertRaises(RegraViolada):
+            regras_execucao.executar(sem_validacao, self.prof_x, 'reabrir', '<p>Motivo</p>')
+        for execucao, status in ((concluida, Execucao.Status.CONCLUIDA),
+                                 (aguardando, Execucao.Status.AGUARDANDO),
+                                 (sem_validacao, Execucao.Status.CONCLUIDA)):
+            execucao.refresh_from_db()
+            self.assertEqual(execucao.status, status)
 
     def test_a13_comentario_formatado_e_limpo(self):
         """A-13 (TXT-01, RN-19): o negrito chega à conta de A; o `<script>` some antes de gravar."""
