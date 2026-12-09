@@ -169,10 +169,7 @@ class MarcarTests(CenarioDeExecucao):
     """T2: a conta do empreendimento marca como concluída (EXE-03, EXE-04, EXE-08, RN-05)."""
 
     def test_a04_marcar_com_validacao_fica_aguardando_e_progresso_nao_muda(self):
-        """A-04 (EXE-04, J-5): pede confirmação; depois fica Aguardando validação, com histórico.
-
-        O progresso é da T5.
-        """
+        """A-04 (EXE-04, J-5, RN-06): pede confirmação; fica Aguardando validação; o progresso não muda."""
         execucao = self.execucao(self.com_validacao)
         self.client.force_login(self.conta_a)
         confirmacao = self.client.get(self.url(execucao, 'marcar'))
@@ -186,11 +183,14 @@ class MarcarTests(CenarioDeExecucao):
         self.assertEqual(execucao.status, Execucao.Status.AGUARDANDO)
         linha = execucao.historico.get()
         self.assertEqual((linha.acao, linha.autor), (HistoricoExecucao.Acao.MARCADA, self.conta_a))
+        self.assertEqual(regras_execucao.progresso(self.inscricao), (0, 2))
 
     def test_a05_marcar_sem_validacao_conclui_e_progresso_sobe(self):
-        """A-05 (EXE-04, 3.3): sem validação, a marcação conclui. O progresso é da T5."""
+        """A-05 (EXE-04, 3.3, EXE-09): sem validação, a marcação conclui e o progresso sobe."""
         execucao = self.execucao(self.sem_validacao)
+        self.assertEqual(regras_execucao.progresso(self.inscricao), (0, 2))
         self.marcar(execucao)
+        self.assertEqual(regras_execucao.progresso(self.inscricao), (1, 2))
         execucao.refresh_from_db()
         self.assertEqual(execucao.status, Execucao.Status.CONCLUIDA)
         self.assertEqual(execucao.historico.get().acao, HistoricoExecucao.Acao.MARCADA)
@@ -732,6 +732,79 @@ class CaminhosDeInscricaoTests(ExecucoesBaseTests):
         pre.refresh_from_db()
         self.publicar(pre)
         self.assert_tem_execucao(sem_etapa.inscricoes.get(trilha=pre))
+
+
+class ProgressoTests(ExecucoesBaseTests):
+    """T5: o progresso de cada inscrição, calculado (EXE-09, RN-06, RN-17)."""
+
+    def concluir(self, execucao):
+        Execucao.objects.filter(pk=execucao.pk).update(status=Execucao.Status.CONCLUIDA)
+
+    def anotado(self, inscricao):
+        anotada = regras_execucao.anotar_progresso(Inscricao.objects.filter(pk=inscricao.pk)).get()
+        return (anotada.progresso_concluidas, anotada.progresso_total)
+
+    def test_a22_progresso_ignora_ocultas_e_muda_ao_liberar(self):
+        """A-22 (EXE-09, J-9): 4 obrigatórias, 2 ocultas; concluir uma liberada dá 1 de 2.
+
+        Liberar uma oculta (para 1 de 3) depende da T7; aqui a liberação é feita direto no banco.
+        """
+        for titulo, visivel in (('Um', True), ('Dois', True), ('Três', False), ('Quatro', False)):
+            self.atividade(titulo, visivel_desde_inscricao=visivel)
+        self.atividade('Opcional', obrigatoria=False)
+        self.publicar()
+        inscricao = self.inscrever(self.a)
+        execucoes = list(inscricao.execucoes.order_by('atividade__ordem'))
+        self.concluir(execucoes[0])
+        self.concluir(execucoes[4])  # opcional concluída não conta
+        self.assertEqual(regras_execucao.progresso(inscricao), (1, 2))
+        self.assertEqual(self.anotado(inscricao), (1, 2))
+
+        self.client.force_login(self.a.representante)
+        self.assertContains(self.client.get(reverse('trilhas:detalhe', args=[self.trilha.pk])),
+                            '1 de 2 obrigatórias (50%)')
+
+        Execucao.objects.filter(pk=execucoes[2].pk).update(liberada_em=timezone.now())
+        self.assertEqual(regras_execucao.progresso(inscricao), (1, 3))
+        self.assertEqual(self.anotado(inscricao), (1, 3))
+
+    def test_a23_atividade_arquivada_sai_do_progresso_e_execucao_fica(self):
+        """A-23 (EXE-09, 3.5.2): a obrigatória concluída arquivada sai da conta; a execução fica."""
+        um, dois = self.atividade('Um'), self.atividade('Dois')
+        self.publicar()
+        inscricao = self.inscrever(self.a)
+        execucao = inscricao.execucoes.get(atividade=um)
+        self.concluir(execucao)
+        self.assertEqual(regras_execucao.progresso(inscricao), (1, 2))
+        regras.arquivar_atividade(um, self.prof_x)
+        self.assertEqual(regras_execucao.progresso(inscricao), (0, 1))
+        self.assertEqual(self.anotado(inscricao), (0, 1))
+        self.assertTrue(Execucao.objects.filter(pk=execucao.pk).exists())
+
+    def test_a24_sem_obrigatoria_mostra_sem_atividades_obrigatorias(self):
+        """A-24 (3.5.4, decisão 7.5): sem obrigatória na conta, nem 0% nem 100%."""
+        self.atividade('Opcional', obrigatoria=False)
+        self.atividade('Oculta', visivel_desde_inscricao=False)
+        self.publicar()
+        inscricao = self.inscrever(self.a)
+        self.assertIsNone(regras_execucao.progresso(inscricao))
+        self.assertEqual(self.anotado(inscricao), (0, 0))
+        self.client.force_login(self.a.representante)
+        for url in (reverse('trilhas:detalhe', args=[self.trilha.pk]), reverse('trilhas:inscritas')):
+            with self.subTest(url=url):
+                pagina = self.client.get(url)
+                self.assertContains(pagina, 'sem atividades obrigatórias')
+                self.assertNotContains(pagina, '0%')
+
+    def test_progresso_em_minhas_trilhas(self):
+        """EXE-09 (plano 6): "Minhas trilhas" mostra o progresso de cada inscrição, em texto."""
+        um = self.atividade('Um')
+        self.atividade('Dois')
+        self.publicar()
+        inscricao = self.inscrever(self.a)
+        self.concluir(inscricao.execucoes.get(atividade=um))
+        self.client.force_login(self.a.representante)
+        self.assertContains(self.client.get(reverse('trilhas:inscritas')), '1 de 2 obrigatórias (50%)')
 
 
 class MigracaoDasExecucoesTests(TransactionTestCase):
