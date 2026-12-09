@@ -235,10 +235,15 @@ class InscricaoTests(TestCase):
         self.assertEqual(inscricao.status, Inscricao.Status.CANCELADA)
 
     def test_acao_exige_post(self):
+        """Pausar só por POST; o GET de cancelar só mostra a confirmação (F11, 3.3.3)."""
         self.client.force_login(self.is_user)
         self.inscrever()
-        resposta = self.client.get(self.url_acao(self.inscricoes().get(), 'cancelar'))
-        self.assertEqual(resposta.status_code, 405)
+        inscricao = self.inscricoes().get()
+        self.assertEqual(self.client.get(self.url_acao(inscricao, 'pausar')).status_code, 405)
+        resposta = self.client.get(self.url_acao(inscricao, 'cancelar'))
+        self.assertTemplateUsed(resposta, 'partials/confirmacao.html')
+        inscricao.refresh_from_db()
+        self.assertEqual(inscricao.status, Inscricao.Status.ATIVA)
 
 
 class InscricaoPreIncubacaoTests(TestCase):

@@ -373,3 +373,115 @@ class ComponentesTests(Base):
                     self.assertNotIn('Select an option', html)
                 vistos += 'Escolha uma opção' in html
         self.assertTrue(vistos, 'nenhuma tela com a opção vazia em português')
+
+
+class ConfirmacaoTests(Base):
+    """T4: confirmação única (3.3.3, 3.3.4; plan, seção 7)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        from empreendimentos.models import Contato
+        from trilhas import regras
+        from trilhas.models import AtividadeTrilha, Inscricao
+
+        # Trilha do professor, publicada, com uma atividade: arquivar atividade.
+        AtividadeTrilha.objects.create(trilha=cls.trilha, titulo='Planilha', ordem=1, dias_apos_inscricao=7)
+        regras.publicar(cls.trilha, cls.professor)
+        cls.atividade_publicada = cls.trilha.atividades.get()
+        # Outra trilha do professor, em rascunho: apagar atividade.
+        cls.rascunho = Trilha.objects.create(titulo='Rascunho', usuario_criador=cls.professor)
+        cls.atividade_rascunho = AtividadeTrilha.objects.create(
+            trilha=cls.rascunho, titulo='Esboço', ordem=1, dias_apos_inscricao=7)
+        # Trilha publicada sem inscrição: arquivar trilha.
+        cls.sem_inscricao = Trilha.objects.create(titulo='Vendas', usuario_criador=cls.professor)
+        AtividadeTrilha.objects.create(trilha=cls.sem_inscricao, titulo='Vitrine', ordem=1, dias_apos_inscricao=7)
+        regras.publicar(cls.sem_inscricao, cls.professor)
+        # Inscrição ativa: concluir, cancelar e desistir.
+        cls.inscricao = regras.inscrever(cls.empreendimento, cls.trilha, cls.is_)
+        # Etapa: a pré-incubação publicada inscreve o empreendimento novo.
+        pre = Trilha.objects.get(etapa='pre_incubacao')
+        if pre.status != Trilha.Status.PUBLICADA:
+            AtividadeTrilha.objects.create(trilha=pre, titulo='Diagnóstico', ordem=1, dias_apos_inscricao=7)
+            regras.publicar(pre, cls.is_)
+        cls.etapa = Inscricao.objects.get(empreendimento=cls.empreendimento, trilha=pre)
+        cls.contato = Contato.objects.create(empreendimento=cls.empreendimento, nome='Rosa',
+                                             email='rosa@exemplo.com', telefone='55 99999-0000')
+
+    def casos(self):
+        """(nome, quem, rota, botão, como saber que nada mudou)."""
+        from empreendimentos.models import Contato
+        from trilhas.models import AtividadeTrilha, Inscricao
+
+        inscricao = lambda: Inscricao.objects.get(pk=self.inscricao.pk).status  # noqa: E731
+        return [
+            ('arquivar trilha', self.professor, reverse('trilhas:acao', args=[self.sem_inscricao.pk, 'arquivar']),
+             'Arquivar trilha', lambda: Trilha.objects.get(pk=self.sem_inscricao.pk).status),
+            ('apagar atividade', self.professor, reverse('trilhas:atividade_apagar', args=[self.atividade_rascunho.pk]),
+             'Apagar atividade', lambda: AtividadeTrilha.objects.filter(pk=self.atividade_rascunho.pk).exists()),
+            ('arquivar atividade', self.professor,
+             reverse('trilhas:atividade_arquivar', args=[self.atividade_publicada.pk]),
+             'Arquivar atividade', lambda: AtividadeTrilha.objects.get(pk=self.atividade_publicada.pk).arquivada_em),
+            ('concluir inscrição', self.is_, reverse('trilhas:alterar_inscricao', args=[self.inscricao.pk, 'concluir']),
+             'Concluir inscrição', inscricao),
+            ('cancelar inscrição', self.is_, reverse('trilhas:alterar_inscricao', args=[self.inscricao.pk, 'cancelar']),
+             'Cancelar inscrição', inscricao),
+            ('desistir', self.empreendedor, reverse('trilhas:desistir', args=[self.inscricao.pk]),
+             'Desistir da trilha', inscricao),
+            ('avançar etapa', self.is_, reverse('trilhas:etapa_avancar', args=[self.empreendimento.pk]),
+             'Avançar para Incubação', lambda: Inscricao.objects.get(pk=self.etapa.pk).status),
+            ('remover contato', self.is_,
+             reverse('empreendimentos:contato_remover', args=[self.empreendimento.pk, self.contato.pk]),
+             'Remover contato', lambda: Contato.objects.filter(pk=self.contato.pk).exists()),
+        ]
+
+    def test_a07_cada_acao_de_3_3_3_tem_confirmacao_e_desistir_nao_muda_nada(self):
+        """A-07 (3.3.3): o GET mostra o que acontece, o que não se desfaz e o botão com o nome
+        da ação; voltar (não enviar) não muda nada."""
+        for nome, usuario, url, botao, estado in self.casos():
+            self.entrar(usuario)
+            antes = estado()
+            with self.subTest(acao=nome):
+                resposta = self.client.get(url)
+                self.assertEqual(resposta.status_code, 200)
+                self.assertTemplateUsed(resposta, 'partials/confirmacao.html')
+                self.assertContains(resposta, 'O que vai acontecer')
+                self.assertContains(resposta, 'O que não poderá ser desfeito')
+                self.assertContains(resposta, f'cursor-pointer">{botao}</button>')
+                self.assertContains(resposta, '>Voltar</a>')
+                self.assertNotContains(resposta, '>OK<')
+                self.assertEqual(estado(), antes)
+
+    def test_a07_confirmar_executa(self):
+        """A-07: o botão da confirmação faz a ação (um caso por app)."""
+        from empreendimentos.models import Contato
+        self.entrar(self.professor)
+        self.client.post(reverse('trilhas:acao', args=[self.sem_inscricao.pk, 'arquivar']))
+        self.assertEqual(Trilha.objects.get(pk=self.sem_inscricao.pk).status, Trilha.Status.ARQUIVADA)
+        self.entrar(self.is_)
+        self.client.post(reverse('empreendimentos:contato_remover', args=[self.empreendimento.pk, self.contato.pk]))
+        self.assertFalse(Contato.objects.filter(pk=self.contato.pk).exists())
+
+    def test_nenhum_confirm_do_navegador(self):
+        """Plan 7: sai todo confirm() do navegador."""
+        import pathlib
+        raiz = pathlib.Path(settings.BASE_DIR)
+        for arquivo in raiz.glob('*/templates/**/*.html'):
+            with self.subTest(arquivo=str(arquivo.relative_to(raiz))):
+                self.assertNotIn('confirm(', arquivo.read_text(encoding='utf-8'))
+
+    def test_a18_is_em_trilha_alheia_ve_o_dono_e_confirma_pelo_padrao(self):
+        """3.3.3, TRL-07: a IS vê de quem é a trilha; o POST leva a confirmação do servidor."""
+        self.entrar(self.is_)
+        resposta = self.client.get(reverse('trilhas:acao', args=[self.sem_inscricao.pk, 'arquivar']))
+        self.assertContains(resposta, f'Esta trilha é de {self.professor.nome}')
+        self.assertContains(resposta, '<input type="hidden" name="confirmar" value="1">')
+
+    def test_pausar_e_publicar_sem_confirmacao_por_get(self):
+        """3.3.3: pausar e publicar não estão na lista; o GET não os mostra nem executa."""
+        self.entrar(self.is_)
+        self.assertEqual(self.client.get(
+            reverse('trilhas:alterar_inscricao', args=[self.inscricao.pk, 'pausar'])).status_code, 405)
+        self.entrar(self.professor)
+        self.assertEqual(self.client.get(
+            reverse('trilhas:acao', args=[self.rascunho.pk, 'publicar'])).status_code, 405)

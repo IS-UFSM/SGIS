@@ -43,23 +43,10 @@
               Para avançar, a trilha "{% if trilha_proxima %}{{ trilha_proxima.titulo }}{% else %}{{ proxima }}{% endif %}" precisa ser publicada.
             </p>
           {% else %}
-            <form method="post" action="{% url 'trilhas:etapa_avancar' empreendimento.pk %}">
-              {% csrf_token %}
-              <input type="hidden" name="etapa_esperada" value="{{ inscricao.trilha.etapa }}">
-              {% if proxima %}
-                <button type="submit"
-                        onclick="return confirm('Concluir a {{ inscricao.trilha.get_etapa_display }} e inscrever na {{ proxima }}?')"
-                        class="py-2.5 px-4 bg-is-azul hover:bg-is-roxo text-white text-sm font-semibold rounded-lg shadow-md shadow-is-azul/20 active:scale-[0.99] transition duration-150 cursor-pointer">
-                  Avançar para {{ proxima }}
-                </button>
-              {% else %}
-                <button type="submit"
-                        onclick="return confirm('Concluir a Desincubação e encerrar a incubação deste empreendimento?')"
-                        class="py-2.5 px-4 bg-is-azul hover:bg-is-roxo text-white text-sm font-semibold rounded-lg shadow-md shadow-is-azul/20 active:scale-[0.99] transition duration-150 cursor-pointer">
-                  Encerrar a incubação
-                </button>
-              {% endif %}
-            </form>
+            {# F11, 3.3.3: o avanço passa pela confirmação, que diz de qual etapa para qual. #}
+            <a href="{% url 'trilhas:etapa_avancar' empreendimento.pk %}" class="botao-principal">
+              {% if proxima %}Avançar para {{ proxima }}{% else %}Encerrar a incubação{% endif %}
+            </a>
           {% endif %}
         </div>
       {% endif %}

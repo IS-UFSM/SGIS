@@ -8,6 +8,7 @@ from django.views.decorators.http import require_POST
 
 from trilhas import regras as regras_trilhas
 from trilhas.models import Trilha
+from sgis.confirmacao import pagina_de_confirmacao
 from sgis.excecoes import RegraViolada
 from usuarios.decorators import papel_requerido
 from usuarios.models import Usuario
@@ -218,6 +219,15 @@ def contato_remover_view(request, pk, contato):
         regras.remover_contato(request.user, contato)
         messages.success(request, f'Contato "{contato.nome}" removido.')
         return redirect('empreendimentos:perfil', pk=pk)
-    return render(request, 'empreendimentos/contato_remover.html', {
-        'contato': contato, 'empreendimento': contato.empreendimento,
-    })
+    empreendimento = contato.empreendimento
+    return pagina_de_confirmacao(
+        request, modelo='empreendimentos/contato_remover.html', titulo='Remover contato',
+        acontece=f'{contato.nome} sai dos contatos de {empreendimento.nome}.',
+        aviso=(
+            'Este contato é o responsável: o empreendimento ficará sem responsável até você '
+            'marcar outro contato.'
+        ) if contato.responsavel else '',
+        irreversivel='O contato é apagado de vez e não pode ser recuperado.', botao='Remover contato',
+        voltar_url=reverse('empreendimentos:perfil', args=[empreendimento.pk]),
+        voltar_rotulo=empreendimento.nome,
+    )

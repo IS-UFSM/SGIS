@@ -4,10 +4,13 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
-from django.views.decorators.http import require_POST
+from django.urls import reverse
+from django.http import HttpResponseNotAllowed
+from django.views.decorators.http import require_http_methods, require_POST
 
 from banners import regras as regras_banners
 from empreendimentos.models import Empreendimento
+from sgis.confirmacao import pagina_de_confirmacao
 from usuarios.decorators import papel_requerido
 from usuarios.models import Usuario
 
@@ -115,13 +118,21 @@ def _falta_confirmacao(request, trilha):
     )
 
 
-def _pedir_confirmacao(request, trilha, descricao):
-    """Página intermediária em que a IS confirma uma ação sobre a trilha de um professor."""
-    return render(request, 'trilhas/confirmar_acao.html', {
-        'trilha': trilha,
-        'descricao': descricao,
-        'acao_url': request.path,
-    })
+def _confirmar_na_trilha(request, trilha, *, titulo, acontece, irreversivel, botao, perigo=True):
+    """F11, 3.3.3: confirmação de uma ação sobre a trilha. Se a IS mexe na trilha de um
+    professor (A-18, TRL-07), a página diz de quem é a trilha e o POST leva `confirmar=1`,
+    que o servidor continua exigindo."""
+    alheia = regras.exige_confirmacao(request.user, trilha)
+    return pagina_de_confirmacao(
+        request, modelo='trilhas/confirmar_acao.html',
+        titulo=titulo, acontece=acontece, irreversivel=irreversivel, botao=botao, perigo=perigo,
+        aviso=(
+            f'Esta trilha é de {trilha.usuario_criador.nome}. Você está alterando como '
+            'Incubadora Social; o professor continua sendo o dono.'
+        ) if alheia else '',
+        ocultos=[('confirmar', '1')] if alheia else [],
+        voltar_url=reverse('trilhas:detalhe', args=[trilha.pk]), voltar_rotulo=trilha.titulo,
+    )
 
 
 @login_required
@@ -149,21 +160,54 @@ def editar_trilha_view(request, pk):
     })
 
 
-# Ações de estado da trilha: nome da rota -> (função de regras.py, mensagem de sucesso, descrição).
+# Ações de estado da trilha: nome da rota -> (função de regras.py, mensagem de sucesso).
 ACOES_TRILHA = {
-    'publicar': (regras.publicar, 'Trilha publicada.', 'publicar esta trilha'),
-    'arquivar': (regras.arquivar, 'Trilha arquivada.', 'arquivar esta trilha'),
+    'publicar': (regras.publicar, 'Trilha publicada.'),
+    'arquivar': (regras.arquivar, 'Trilha arquivada.'),
+}
+
+# F11, 3.3.3: o texto da confirmação de cada ação. Só arquivar está na lista de 3.3.3; publicar
+# só pede confirmação quando a IS altera a trilha de um professor (A-18).
+CONFIRMACOES_TRILHA = {
+    'publicar': {
+        'titulo': 'Publicar trilha',
+        'acontece': 'A trilha "{titulo}" fica publicada, e a IS pode inscrever empreendimentos nela.',
+        'irreversivel': 'A trilha publicada não volta a ser rascunho; depois disso, atividades só são arquivadas.',
+        'botao': 'Publicar trilha', 'perigo': False,
+    },
+    'arquivar': {
+        'titulo': 'Arquivar trilha',
+        'acontece': 'A trilha "{titulo}" é arquivada e não poderá mais ser alterada.',
+        'irreversivel': 'O arquivamento não pode ser desfeito.',
+        'botao': 'Arquivar trilha', 'perigo': True,
+    },
 }
 
 
-@require_POST
+def _confirmar_acao_trilha(request, trilha, acao):
+    textos = dict(CONFIRMACOES_TRILHA[acao])
+    textos['acontece'] = textos['acontece'].format(titulo=trilha.titulo)
+    return _confirmar_na_trilha(request, trilha, **textos)
+
+
+@require_http_methods(['GET', 'POST'])
 @login_required
 def acao_trilha_view(request, pk, acao):
-    """TRL-05: publicar (A-09, A-10) ou arquivar (A-03, A-15) a trilha."""
+    """TRL-05: publicar (A-09, A-10) ou arquivar (A-03, A-15) a trilha. F11, 3.3.3: o GET de
+    arquivar mostra a confirmação."""
     trilha = get_object_or_404(Trilha.objects.select_related('usuario_criador'), pk=pk)
-    funcao, sucesso, descricao = ACOES_TRILHA[acao]
+    funcao, sucesso = ACOES_TRILHA[acao]
+    if request.method == 'GET':
+        if acao != 'arquivar':
+            return HttpResponseNotAllowed(['POST'])
+        try:
+            regras.exigir_edicao(request.user, trilha)
+        except RegraViolada as erro:
+            messages.error(request, str(erro))
+            return redirect('trilhas:detalhe', pk=trilha.pk)
+        return _confirmar_acao_trilha(request, trilha, acao)
     if _falta_confirmacao(request, trilha):
-        return _pedir_confirmacao(request, trilha, descricao)
+        return _confirmar_acao_trilha(request, trilha, acao)
     try:
         funcao(trilha, request.user)
     except RegraViolada as erro:
@@ -236,16 +280,40 @@ ACOES_ATIVIDADE = {
     'arquivar': (regras.arquivar_atividade, 'Atividade arquivada.', 'arquivar a atividade'),
 }
 
+# F11, 3.3.3: textos da confirmação de apagar e arquivar atividade.
+CONFIRMACOES_ATIVIDADE = {
+    'apagar': {
+        'titulo': 'Apagar atividade',
+        'acontece': 'A atividade "{atividade}" é apagada da trilha "{trilha}".',
+        'irreversivel': 'A atividade apagada não pode ser recuperada.',
+        'botao': 'Apagar atividade',
+    },
+    'arquivar': {
+        'titulo': 'Arquivar atividade',
+        'acontece': 'A atividade "{atividade}" sai da trilha "{trilha}", mas continua no histórico de quem já a fez.',
+        'irreversivel': 'O arquivamento não pode ser desfeito.',
+        'botao': 'Arquivar atividade',
+    },
+}
 
-@require_POST
+
+@require_http_methods(['GET', 'POST'])
 @login_required
 def acao_atividade_view(request, pk, acao):
-    """RN-10: apagar só em rascunho; depois disso, arquivar (A-13)."""
+    """RN-10: apagar só em rascunho; depois disso, arquivar (A-13). F11, 3.3.3: o GET confirma."""
     atividade = get_object_or_404(AtividadeTrilha.objects.select_related('trilha'), pk=pk)
     trilha = atividade.trilha
     funcao, sucesso, descricao = ACOES_ATIVIDADE[acao]
-    if _falta_confirmacao(request, trilha):
-        return _pedir_confirmacao(request, trilha, f'{descricao} "{atividade.titulo}"')
+    if request.method == 'GET' or _falta_confirmacao(request, trilha):
+        if request.method == 'GET':
+            try:
+                regras.exigir_edicao(request.user, trilha)
+            except RegraViolada as erro:
+                messages.error(request, str(erro))
+                return redirect('trilhas:detalhe', pk=trilha.pk)
+        textos = dict(CONFIRMACOES_ATIVIDADE[acao])
+        textos['acontece'] = textos['acontece'].format(atividade=atividade.titulo, trilha=trilha.titulo)
+        return _confirmar_na_trilha(request, trilha, **textos)
     try:
         funcao(atividade, request.user)
     except RegraViolada as erro:
@@ -263,7 +331,11 @@ def mover_atividade_view(request, pk, direcao):
     trilha = atividade.trilha
     if _falta_confirmacao(request, trilha):
         sentido = 'para cima' if direcao == 'cima' else 'para baixo'
-        return _pedir_confirmacao(request, trilha, f'mover a atividade "{atividade.titulo}" {sentido}')
+        return _confirmar_na_trilha(
+            request, trilha, titulo='Mover atividade',
+            acontece=f'A atividade "{atividade.titulo}" vai {sentido} na trilha "{trilha.titulo}".',
+            irreversivel='Nada: a ordem pode ser trocada de novo.', botao='Mover atividade', perigo=False,
+        )
     try:
         regras.mover_atividade(atividade, request.user, direcao)
     except RegraViolada as erro:
@@ -367,11 +439,41 @@ def inscricoes_lote_view(request):
     })
 
 
-@require_POST
+# F11, 3.3.3: concluir e cancelar inscrição pedem confirmação; pausar e reativar, não.
+CONFIRMACOES_INSCRICAO = {
+    'concluir': {
+        'titulo': 'Concluir inscrição',
+        'acontece': 'A inscrição de {empreendimento} na trilha "{trilha}" fica concluída.',
+        'irreversivel': 'A inscrição concluída não volta a ficar ativa.',
+        'botao': 'Concluir inscrição', 'perigo': False,
+    },
+    'cancelar': {
+        'titulo': 'Cancelar inscrição',
+        'acontece': 'A inscrição de {empreendimento} na trilha "{trilha}" é cancelada. O histórico é mantido.',
+        'irreversivel': 'A inscrição cancelada não volta a ficar ativa.',
+        'botao': 'Cancelar inscrição', 'perigo': True,
+        'campos': [('motivo', 'Motivo (opcional)')],
+    },
+}
+
+
+@require_http_methods(['GET', 'POST'])
 @papel_requerido(Usuario.Papel.IS)
 def alterar_inscricao_view(request, pk, acao):
-    """INS-06: IS pausa, reativa, cancela ou conclui uma inscrição. O registro nunca é apagado."""
-    inscricao = get_object_or_404(Inscricao.objects.select_related('trilha'), pk=pk)
+    """INS-06: IS pausa, reativa, cancela ou conclui uma inscrição. O registro nunca é apagado.
+    F11, 3.3.3: o GET de concluir e de cancelar mostra a confirmação."""
+    inscricao = get_object_or_404(Inscricao.objects.select_related('trilha', 'empreendimento'), pk=pk)
+    if request.method == 'GET':
+        if acao not in CONFIRMACOES_INSCRICAO:
+            return HttpResponseNotAllowed(['POST'])
+        if inscricao.status not in regras.TRANSICOES_INSCRICAO[acao][0]:
+            messages.error(request, f'A inscrição está {inscricao.rotulo_status.lower()}; não é possível {acao}.')
+            return redirect('trilhas:inscricoes')
+        textos = dict(CONFIRMACOES_INSCRICAO[acao])
+        textos['acontece'] = textos['acontece'].format(
+            empreendimento=inscricao.empreendimento.nome, trilha=inscricao.trilha.titulo)
+        return pagina_de_confirmacao(
+            request, voltar_url=reverse('trilhas:inscricoes'), voltar_rotulo='Inscrições', **textos)
     try:
         regras.alterar_status(inscricao, request.user, acao, request.POST.get('motivo', ''))
     except RegraViolada as erro:
@@ -405,11 +507,37 @@ def etapa_view(request, pk):
     })
 
 
-@require_POST
+def _confirmar_avanco(request, empreendimento):
+    """F11, 3.3.3: avançar etapa pede confirmação, que diz de qual etapa para qual."""
+    inscricao = regras.inscricao_de_etapa(empreendimento)
+    if inscricao is None:
+        messages.error(request, 'O empreendimento está sem etapa; não há o que avançar.')
+        return redirect('trilhas:etapa', pk=empreendimento.pk)
+    atual = inscricao.trilha.get_etapa_display()
+    proxima = regras.proxima_etapa(inscricao.trilha.etapa)
+    if proxima:
+        rotulo = Trilha.Etapa(proxima).label
+        titulo = f'Avançar para {rotulo}'
+        acontece = f'A {atual} de {empreendimento.nome} é concluída, e ele é inscrito na {rotulo}.'
+    else:
+        titulo = 'Encerrar a incubação'
+        acontece = f'A {atual} de {empreendimento.nome} é concluída, e a incubação é encerrada.'
+    return pagina_de_confirmacao(
+        request, titulo=titulo, acontece=acontece, botao=titulo, perigo=False,
+        irreversivel='A etapa concluída não volta a ficar ativa.',
+        ocultos=[('etapa_esperada', inscricao.trilha.etapa)],
+        voltar_url=reverse('trilhas:etapa', args=[empreendimento.pk]), voltar_rotulo='Etapa do empreendimento',
+    )
+
+
+@require_http_methods(['GET', 'POST'])
 @papel_requerido(Usuario.Papel.IS)
 def etapa_avancar_view(request, pk):
-    """INS-03, INS-04, INS-11: avança para a etapa seguinte (A-08 a A-12, A-12b)."""
+    """INS-03, INS-04, INS-11: avança para a etapa seguinte (A-08 a A-12, A-12b). F11, 3.3.3:
+    o GET mostra a confirmação."""
     empreendimento = get_object_or_404(Empreendimento, pk=pk)
+    if request.method == 'GET':
+        return _confirmar_avanco(request, empreendimento)
     try:
         nova = regras.avancar_etapa(
             empreendimento, request.user, request.POST.get('etapa_esperada', ''),
@@ -610,7 +738,16 @@ def desistir_view(request, pk):
     except RegraViolada as erro:
         messages.error(request, str(erro))
         return redirect('trilhas:inscritas')
-    return render(request, 'trilhas/desistir.html', {'inscricao': inscricao})
+    return pagina_de_confirmacao(
+        request, modelo='trilhas/desistir.html', titulo='Desistir da trilha',
+        acontece=(
+            f'{inscricao.empreendimento.nome} vai desistir da trilha "{inscricao.trilha.titulo}". '
+            'A inscrição fica cancelada, a trilha sai de "Trilhas em andamento" e a Incubadora '
+            'Social vê que foi uma desistência.'
+        ),
+        irreversivel='Não é possível desfazer a desistência.', botao='Desistir da trilha',
+        voltar_url=reverse('trilhas:inscritas'), voltar_rotulo='Minhas trilhas',
+    )
 
 
 @papel_requerido(Usuario.Papel.PROFESSOR)
