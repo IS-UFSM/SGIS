@@ -316,6 +316,19 @@ def fila_validacao(usuario):
     )
 
 
+def inscricao_do_filtro_da_fila(usuario, valor):
+    """F6 (spec 3.2.4; plano 3): a inscrição do filtro `?inscricao=` da fila, se for de
+    trilha de que o usuário é dono; senão, None, e o filtro é ignorado."""
+    if not str(valor or '').isdigit():
+        return None
+    return (
+        Inscricao.objects
+        .filter(pk=int(valor), trilha__in=trilhas_do_dono(usuario))
+        .select_related('empreendimento', 'trilha')
+        .first()
+    )
+
+
 def acoes_disponiveis(execucao, usuario):
     """As ações que o usuário pode fazer agora na execução, para mostrar os botões."""
     disponiveis = []
