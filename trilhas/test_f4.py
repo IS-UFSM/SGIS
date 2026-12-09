@@ -593,8 +593,11 @@ class EtapasTests(TestCase):
         self.assertEqual(self.retrato(), antes)
         self.assertFalse(personalizada.inscricoes.exists())
 
+        # F11, 3.3.3: o GET do avanço só mostra a confirmação; nada muda.
         self.client.force_login(self.is_user)
-        self.assertEqual(self.client.get(self.url('_avancar')).status_code, 405)
+        resposta = self.client.get(self.url('_avancar'))
+        self.assertTemplateUsed(resposta, 'partials/confirmacao.html')
+        self.assertEqual(self.retrato(), antes)
 
     def test_j3_etapas_de_ponta_a_ponta(self):
         """J-3: da Pré-incubação à Incubação pela tela, sem nunca estar em duas etapas."""

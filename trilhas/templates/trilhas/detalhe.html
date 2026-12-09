@@ -63,13 +63,10 @@
           </form>
         {% endif %}
         {% if pode_arquivar %}
-          <form method="post" action="{% url 'trilhas:acao' trilha.pk 'arquivar' %}"
-                onsubmit="return confirm('Arquivar esta trilha? Ela não poderá mais ser alterada.')">
-            {% csrf_token %}
-            <button type="submit" class="py-2 px-4 text-sm font-semibold text-red-700 border border-red-300 rounded-lg hover:bg-red-50 transition duration-150 cursor-pointer">
-              Arquivar
-            </button>
-          </form>
+          {# F11, 3.3.3: a confirmação é a página do GET; 3.3.4: longe das ações comuns. #}
+          <a href="{% url 'trilhas:acao' trilha.pk 'arquivar' %}" class="sm:ml-auto inline-flex items-center min-h-[44px] py-2 px-4 text-sm font-semibold text-is-vermelho-texto border border-is-vermelho rounded-lg hover:bg-red-50 transition duration-150">
+            Arquivar trilha
+          </a>
         {% endif %}
       </div>
     {% endif %}
@@ -162,17 +159,9 @@
                 {% endif %}
               {% endif %}
               {% if trilha.status == 'rascunho' %}
-                <form method="post" action="{% url 'trilhas:atividade_apagar' atividade.pk %}"
-                      onsubmit="return confirm('Apagar esta atividade?')">
-                  {% csrf_token %}
-                  <button type="submit" class="px-3 py-1.5 text-xs font-semibold text-red-700 border border-red-300 rounded-lg hover:bg-red-50 cursor-pointer">Apagar</button>
-                </form>
+                <a href="{% url 'trilhas:atividade_apagar' atividade.pk %}" aria-label="Apagar {{ atividade.titulo }}" class="px-3 py-1.5 text-xs font-semibold text-is-vermelho-texto border border-is-vermelho rounded-lg hover:bg-red-50">Apagar</a>
               {% else %}
-                <form method="post" action="{% url 'trilhas:atividade_arquivar' atividade.pk %}"
-                      onsubmit="return confirm('Arquivar esta atividade? Ela sai da trilha, mas continua no histórico de quem já a fez.')">
-                  {% csrf_token %}
-                  <button type="submit" class="px-3 py-1.5 text-xs font-semibold text-red-700 border border-red-300 rounded-lg hover:bg-red-50 cursor-pointer">Arquivar</button>
-                </form>
+                <a href="{% url 'trilhas:atividade_arquivar' atividade.pk %}" aria-label="Arquivar {{ atividade.titulo }}" class="px-3 py-1.5 text-xs font-semibold text-is-vermelho-texto border border-is-vermelho rounded-lg hover:bg-red-50">Arquivar</a>
               {% endif %}
             </div>
           {% endif %}

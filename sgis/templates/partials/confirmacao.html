@@ -1,0 +1,30 @@
+{# F11, 3.3.3 e 3.3.4: confirmação única. O botão diz a ação; "Voltar" não muda nada. #}
+<div class="cartao sm:p-8 border-t-4 {% if perigo %}border-t-is-vermelho{% else %}border-t-is-azul{% endif %}">
+  <h1 class="text-2xl font-bold text-slate-900">{{ titulo }}</h1>
+
+  {% if aviso %}
+    <p class="mt-4 p-4 rounded-xl bg-amber-50 border border-amber-600 text-sm text-amber-900" role="note">{{ aviso }}</p>
+  {% endif %}
+
+  <h2 class="mt-6 text-sm font-semibold text-slate-900">O que vai acontecer</h2>
+  <p class="mt-1 text-sm text-slate-700">{{ acontece }}</p>
+
+  <h2 class="mt-4 text-sm font-semibold text-slate-900">O que não poderá ser desfeito</h2>
+  <p class="mt-1 text-sm text-slate-700">{{ irreversivel }}</p>
+
+  <form method="post" action="{{ acao_url }}" class="mt-8">
+    {% csrf_token %}
+    {% for nome, valor in ocultos %}<input type="hidden" name="{{ nome }}" value="{{ valor }}">{% endfor %}
+    {% for nome, rotulo in campos %}
+      <div class="mb-6">
+        <label for="id_{{ nome }}" class="block text-sm font-semibold text-slate-700 mb-1.5">{{ rotulo }}</label>
+        <input type="text" name="{{ nome }}" id="id_{{ nome }}" class="campo">
+      </div>
+    {% endfor %}
+    {# 3.3.4: a ação perigosa fica do outro lado, longe de "Voltar". #}
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <a href="{{ voltar_url }}" class="botao-secundario">Voltar</a>
+      <button type="submit" class="{% if perigo %}botao-perigo{% else %}botao-principal{% endif %} cursor-pointer">{{ botao }}</button>
+    </div>
+  </form>
+</div>
