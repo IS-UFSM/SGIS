@@ -1,0 +1,12 @@
+{# F11, 3.6: o total, a página atual e os links que mantêm o filtro. Recebe `pagina` e `parametros`. #}
+{% if pagina.paginator.count %}
+  <nav class="mt-6 flex flex-wrap items-center justify-between gap-3 text-sm" aria-label="Paginação">
+    {% if pagina.has_previous %}
+      <a href="?{% if parametros %}{{ parametros }}&amp;{% endif %}pagina={{ pagina.previous_page_number }}" class="botao-secundario"><span aria-hidden="true">&larr;</span> Anterior</a>
+    {% else %}<span></span>{% endif %}
+    <p class="text-slate-600">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }} · {{ pagina.paginator.count }} encontrado{{ pagina.paginator.count|pluralize }}</p>
+    {% if pagina.has_next %}
+      <a href="?{% if parametros %}{{ parametros }}&amp;{% endif %}pagina={{ pagina.next_page_number }}" class="botao-secundario">Próxima <span aria-hidden="true">&rarr;</span></a>
+    {% else %}<span></span>{% endif %}
+  </nav>
+{% endif %}

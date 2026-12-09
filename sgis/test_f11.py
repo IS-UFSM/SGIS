@@ -485,3 +485,56 @@ class ConfirmacaoTests(Base):
         self.entrar(self.professor)
         self.assertEqual(self.client.get(
             reverse('trilhas:acao', args=[self.rascunho.pk, 'publicar'])).status_code, 405)
+
+
+class ListasTests(Base):
+    """T5: paginação e listas vazias (3.6, 3.8; plan, seção 8)."""
+
+    def test_a15_lista_paginada_mantem_o_filtro(self):
+        """A-15 (3.6, RNF-06): 45 ativos e o filtro "ativos": 20 por página, o total e 1 de 3;
+        a página 2 continua filtrada."""
+        from django.utils import timezone
+        for numero in range(44):  # com o Doces da Vila, 45 ativos
+            dono = criar_usuario(f'f11-lista{numero}@teste.com', Usuario.Papel.EMPREENDEDOR)
+            Empreendimento.objects.create(nome=f'Lista {numero:02d}', tipo='Serviços', representante=dono)
+        dono = criar_usuario('f11-fora@teste.com', Usuario.Papel.EMPREENDEDOR)
+        Empreendimento.objects.create(nome='Desativado', tipo='Serviços', representante=dono,
+                                      desativado_em=timezone.now())
+        self.entrar(self.is_)
+        url = reverse('empreendimentos:lista')
+        resposta = self.client.get(url, {'situacao': 'ativos'})
+        self.assertEqual(len(resposta.context['empreendimentos']), 20)
+        self.assertContains(resposta, 'Página 1 de 3 · 45 encontrados')
+        self.assertContains(resposta, 'href="?situacao=ativos&amp;pagina=2"')
+
+        pagina2 = self.client.get(url, {'situacao': 'ativos', 'pagina': 2})
+        self.assertContains(pagina2, 'Página 2 de 3 · 45 encontrados')
+        self.assertNotContains(pagina2, 'Desativado</a>')
+        self.assertTrue(all(e.ativo for e in pagina2.context['empreendimentos']))
+
+    def test_listas_que_crescem_sao_paginadas(self):
+        """3.6.1: contas, empreendimentos, trilhas, minhas trilhas e inscrições usam o auxiliar."""
+        for usuario, rota in (
+            (self.is_, 'contas'), (self.is_, 'empreendimentos:lista'), (self.is_, 'trilhas:todas'),
+            (self.professor, 'trilhas:minhas'), (self.is_, 'trilhas:inscricoes'),
+        ):
+            self.entrar(usuario)
+            with self.subTest(rota=rota):
+                resposta = self.client.get(reverse(rota))
+                self.assertTemplateUsed(resposta, 'partials/paginacao.html')
+                self.assertEqual(resposta.context['pagina'].paginator.per_page, 20)
+
+    def test_a16_lista_vazia_explica_e_oferece_limpar_filtros(self):
+        """A-16 (3.8): filtro sem resultado diz isso e oferece limpar; sem cadastro, diz o que fazer."""
+        self.entrar(self.is_)
+        url = reverse('trilhas:todas')
+        resposta = self.client.get(url, {'estado': 'arquivada'})
+        self.assertContains(resposta, 'Nenhum resultado para os filtros escolhidos.')
+        self.assertContains(resposta, f'href="{url}"')
+        self.assertContains(resposta, 'Limpar filtros')
+
+        self.entrar(self.professor)
+        Trilha.objects.filter(usuario_criador=self.professor).delete()
+        resposta = self.client.get(reverse('trilhas:minhas'))
+        self.assertContains(resposta, 'Você ainda não criou nenhuma trilha.')
+        self.assertContains(resposta, 'Crie a primeira')

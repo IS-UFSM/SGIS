@@ -50,10 +50,7 @@
         </div>
       </li>
     {% empty %}
-      <li class="cartao border-dashed text-center">
-        <p class="font-medium text-slate-700">Nenhum banner cadastrado ainda.</p>
-        <a href="{% url 'banners:criar' %}" class="mt-2 inline-block text-sm font-semibold text-is-azul hover:underline">Cadastre o primeiro</a>
-      </li>
+      <li>{% url 'banners:criar' as novo %}{% include "partials/lista_vazia.html" with vazio="Nenhum banner cadastrado ainda." acao_url=novo acao_rotulo="Cadastre o primeiro" %}</li>
     {% endfor %}
   </ul>
 {% endblock %}

@@ -20,14 +20,11 @@
       {% for trilha in minhas %}
         {% include 'trilhas/_cartao_trilha.html' %}
       {% empty %}
-        <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center">
-          <p class="text-slate-600 font-medium">Você ainda não criou nenhuma trilha.</p>
-          <a href="{% url 'trilhas:criar' %}" class="mt-3 inline-block text-sm font-semibold text-is-azul hover:underline">
-            Criar a primeira trilha
-          </a>
-        </div>
+        {% url 'trilhas:criar' as nova %}
+        {% include "partials/lista_vazia.html" with vazio="Você ainda não criou nenhuma trilha." acao_url=nova acao_rotulo="Crie a primeira" %}
       {% endfor %}
     </div>
+    {% include "partials/paginacao.html" %}
   </section>
 
   <section class="mt-10">
@@ -47,9 +44,7 @@
       {% for trilha in de_outros %}
         {% include 'trilhas/_cartao_trilha.html' %}
       {% empty %}
-        <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
-          Nenhuma trilha de outros professores nos empreendimentos que você atende.
-        </div>
+        {% include "partials/lista_vazia.html" with vazio="Nenhuma trilha de outros professores nos empreendimentos que você atende." %}
       {% endfor %}
     </div>
   </section>

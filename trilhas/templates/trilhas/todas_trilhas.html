@@ -33,15 +33,15 @@
     {% endfor %}
   </nav>
 
-  <p class="mt-4 text-sm text-slate-500">{{ trilhas|length }} trilha{{ trilhas|length|pluralize }}</p>
+  <p class="mt-4 text-sm text-slate-600">{{ pagina.paginator.count }} trilha{{ pagina.paginator.count|pluralize }}</p>
 
   <div class="mt-3 space-y-3">
     {% for trilha in trilhas %}
       {% include 'trilhas/_cartao_trilha.html' %}
     {% empty %}
-      <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
-        <p class="text-slate-600 font-medium">Nenhuma trilha encontrada.</p>
-      </div>
+      {% url 'trilhas:criar' as nova %}
+      {% include "partials/lista_vazia.html" with vazio="Nenhuma trilha ainda." acao_url=nova acao_rotulo="Crie a primeira" %}
     {% endfor %}
   </div>
+  {% include "partials/paginacao.html" %}
 {% endblock %}

@@ -35,7 +35,7 @@
     {% endfor %}
   </nav>
 
-  <p class="mt-4 text-sm text-slate-500">{{ contas|length }} conta{{ contas|length|pluralize }}</p>
+  <p class="mt-4 text-sm text-slate-600">{{ pagina.paginator.count }} conta{{ pagina.paginator.count|pluralize }}</p>
 
   <div class="mt-3 space-y-3">
     {% for conta in contas %}
@@ -60,9 +60,9 @@
         </div>
       </div>
     {% empty %}
-      <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
-        <p class="text-slate-600 font-medium">Nenhuma conta encontrada.</p>
-      </div>
+      {% url 'criar_usuario' as novo %}
+      {% include "partials/lista_vazia.html" with vazio="Nenhuma conta cadastrada ainda." acao_url=novo acao_rotulo="Crie a primeira" %}
     {% endfor %}
   </div>
+  {% include "partials/paginacao.html" %}
 {% endblock %}

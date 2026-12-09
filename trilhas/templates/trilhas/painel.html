@@ -57,21 +57,9 @@
         </ul>
       </li>
     {% empty %}
-      <li class="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center text-slate-600">
-        {% if filtrado %}Nenhum resultado para os filtros.{% else %}Nenhum empreendimento inscrito nas suas trilhas.{% endif %}
-      </li>
+      <li>{% include "partials/lista_vazia.html" with vazio="Nenhum empreendimento inscrito nas suas trilhas." %}</li>
     {% endfor %}
   </ul>
 
-  {% if pagina.has_other_pages %}
-    <nav class="mt-6 flex items-center justify-between text-sm" aria-label="Páginas">
-      {% if pagina.has_previous %}
-        <a href="?{% if parametros %}{{ parametros }}&amp;{% endif %}pagina={{ pagina.previous_page_number }}" class="font-semibold text-is-azul hover:underline">&larr; Anteriores</a>
-      {% else %}<span></span>{% endif %}
-      <span class="text-slate-500">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
-      {% if pagina.has_next %}
-        <a href="?{% if parametros %}{{ parametros }}&amp;{% endif %}pagina={{ pagina.next_page_number }}" class="font-semibold text-is-azul hover:underline">Próximas &rarr;</a>
-      {% else %}<span></span>{% endif %}
-    </nav>
-  {% endif %}
+  {% include "partials/paginacao.html" %}
 {% endblock %}
