@@ -530,10 +530,17 @@ def execucao_acao_view(request, pk, acao):
 @papel_requerido(Usuario.Papel.PROFESSOR, Usuario.Papel.IS)
 def fila_validacao_view(request):
     """EXE-11 (A-26): as execuções aguardando validação nas trilhas do dono, paginadas."""
-    pagina = Paginator(regras_execucao.fila_validacao(request.user), 20).get_page(
-        request.GET.get('pagina'),
-    )
-    return render(request, 'trilhas/fila_validacao.html', {'pagina': pagina})
+    fila = regras_execucao.fila_validacao(request.user)
+    # F6 (3.2.4): do painel, a fila de uma inscrição; a de trilha de outro dono é ignorada.
+    inscricao = regras_execucao.inscricao_do_filtro_da_fila(request.user, request.GET.get('inscricao'))
+    if inscricao:
+        fila = fila.filter(inscricao=inscricao)
+    pagina = Paginator(fila, 20).get_page(request.GET.get('pagina'))
+    return render(request, 'trilhas/fila_validacao.html', {
+        'pagina': pagina,
+        'inscricao_filtrada': inscricao,
+        'parametro_inscricao': f'inscricao={inscricao.pk}&' if inscricao else '',
+    })
 
 
 @papel_requerido(Usuario.Papel.EMPREENDEDOR)

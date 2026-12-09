@@ -320,3 +320,37 @@ class PainelTelaTests(PainelBaseTests):
         self.assertEqual(
             self.client.get(reverse('empreendimentos:perfil', args=[a.pk])).status_code, 200,
         )
+
+
+class FilaFiltradaTests(PainelBaseTests):
+    """T3: a fila de validação filtrada por inscrição (spec 3.2.4)."""
+
+    def test_fila_filtrada_por_inscricao_e_filtro_de_outro_dono_ignorado(self):
+        """3.2.4: com ?inscricao=, só as de A, com "Ver toda a fila"; a inscrição de trilha
+        de outro dono, inexistente ou inválida é ignorada e a fila vem inteira."""
+        a, b = self.empreendimento('Alfa'), self.empreendimento('Bravo')
+        inscricao_a = self.inscrever(a, self.trilha_x)
+        inscricao_b = self.inscrever(b, self.trilha_x)
+        inscricao_y = self.inscrever(a, self.trilha_y)
+        for inscricao, empreendimento in ((inscricao_a, a), (inscricao_b, b), (inscricao_y, a)):
+            regras_execucao.executar(inscricao.execucoes.first(), empreendimento.representante, 'marcar')
+
+        self.client.force_login(self.prof_x)
+        url = reverse('trilhas:fila_validacao')
+        filtrada = self.client.get(url, {'inscricao': inscricao_a.pk})
+        self.assertEqual([e.inscricao for e in filtrada.context['pagina']], [inscricao_a])
+        self.assertContains(filtrada, 'Ver toda a fila')
+        self.assertContains(filtrada, 'Mostrando só')
+
+        for valor in (inscricao_y.pk, 999999, 'abc', ''):
+            with self.subTest(inscricao=valor):
+                inteira = self.client.get(url, {'inscricao': valor})
+                self.assertEqual(
+                    {e.inscricao for e in inteira.context['pagina']}, {inscricao_a, inscricao_b},
+                )
+                self.assertNotContains(inteira, 'Ver toda a fila')
+
+        # Y, dono da outra trilha, não vê as de X nem pelo filtro.
+        self.client.force_login(self.prof_y)
+        da_y = self.client.get(url, {'inscricao': inscricao_a.pk})
+        self.assertEqual([e.inscricao for e in da_y.context['pagina']], [inscricao_y])

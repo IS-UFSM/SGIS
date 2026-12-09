@@ -9,6 +9,13 @@
   <h1 class="text-2xl font-bold text-slate-900">Fila de validação</h1>
   <p class="mt-1 text-sm text-slate-500">Atividades marcadas como concluídas nas suas trilhas, da mais antiga para a mais nova.</p>
 
+  {% if inscricao_filtrada %}
+    <p class="mt-4 p-3 rounded-xl bg-slate-100 border border-slate-200 text-sm text-slate-700" role="status">
+      Mostrando só <strong>{{ inscricao_filtrada.empreendimento.nome }}</strong> em <strong>{{ inscricao_filtrada.trilha.titulo }}</strong>.
+      <a href="{% url 'trilhas:fila_validacao' %}" class="ml-1 font-semibold text-brand hover:underline">Ver toda a fila</a>
+    </p>
+  {% endif %}
+
   {% for mensagem in messages %}
     <div class="mt-4 p-4 rounded-xl text-sm {% if mensagem.tags == 'error' %}bg-red-50 border border-red-200 text-red-700{% else %}bg-emerald-50 border border-emerald-200 text-emerald-800{% endif %}" role="status">
       {{ mensagem }}
@@ -43,11 +50,11 @@
   {% if pagina.has_other_pages %}
     <nav class="mt-6 flex items-center justify-between text-sm" aria-label="Páginas">
       {% if pagina.has_previous %}
-        <a href="?pagina={{ pagina.previous_page_number }}" class="font-semibold text-brand hover:underline">&larr; Anteriores</a>
+        <a href="?{{ parametro_inscricao }}pagina={{ pagina.previous_page_number }}" class="font-semibold text-brand hover:underline">&larr; Anteriores</a>
       {% else %}<span></span>{% endif %}
       <span class="text-slate-500">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
       {% if pagina.has_next %}
-        <a href="?pagina={{ pagina.next_page_number }}" class="font-semibold text-brand hover:underline">Próximas &rarr;</a>
+        <a href="?{{ parametro_inscricao }}pagina={{ pagina.next_page_number }}" class="font-semibold text-brand hover:underline">Próximas &rarr;</a>
       {% else %}<span></span>{% endif %}
     </nav>
   {% endif %}
