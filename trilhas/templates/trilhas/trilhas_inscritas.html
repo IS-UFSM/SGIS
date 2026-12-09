@@ -27,9 +27,9 @@
         <div class="flex items-start justify-between gap-3">
           <h3 class="font-semibold text-slate-900"><a href="{% url 'trilhas:detalhe' inscricao.trilha.pk %}" class="hover:text-brand hover:underline">{{ inscricao.trilha.titulo }}</a></h3>
           {% if inscricao.status == 'ativa' %}
-            <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-800">{{ inscricao.get_status_display }}</span>
+            <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-800">{{ inscricao.rotulo_status }}</span>
           {% elif inscricao.status == 'pausada' %}
-            <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-800">{{ inscricao.get_status_display }}</span>
+            <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-800">{{ inscricao.rotulo_status }}</span>
           {% endif %}
         </div>
         {% if inscricao.trilha.descricao %}
@@ -37,6 +37,11 @@
         {% endif %}
         <p class="mt-3 text-sm text-slate-700">{% include 'trilhas/_progresso.html' with concluidas=inscricao.progresso_concluidas total=inscricao.progresso_total %}</p>
         <p class="mt-1 text-xs text-slate-500">Inscrito em {{ inscricao.inscrito_em|date:"d/m/Y" }}</p>
+        {% if inscricao.pode_desistir %}
+          <div class="mt-4 pt-3 border-t border-slate-100 text-right">
+            <a href="{% url 'trilhas:desistir' inscricao.pk %}" class="text-xs font-semibold text-red-600 hover:underline">Desistir</a>
+          </div>
+        {% endif %}
       </article>
     {% empty %}
       <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
@@ -61,7 +66,7 @@
           <article class="bg-white rounded-xl border border-slate-200/80 p-5 shadow-sm">
             <div class="flex items-start justify-between gap-3">
               <h3 class="font-semibold text-slate-900"><a href="{% url 'trilhas:detalhe' inscricao.trilha.pk %}" class="hover:text-brand hover:underline">{{ inscricao.trilha.titulo }}</a></h3>
-              <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-sky-100 text-sky-800">{{ inscricao.get_status_display }}</span>
+              <span class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-sky-100 text-sky-800">{{ inscricao.rotulo_status }}</span>
             </div>
             {% if inscricao.trilha.descricao %}
               <p class="mt-2 text-sm text-slate-600">{{ inscricao.trilha.descricao|texto_resumo }}</p>

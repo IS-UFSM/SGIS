@@ -316,7 +316,8 @@ class StatusDaInscricaoTests(TestCase):
             encerrada = inscricao.status
             for acao in regras.TRANSICOES_INSCRICAO:
                 with self.subTest(status=encerrada, acao=acao):
-                    self.acao(acao, inscricao)
+                    if acao != 'desistir':  # desistir tem rota própria, da conta (F4 T8)
+                        self.acao(acao, inscricao)
                     self.assertEqual(inscricao.status, encerrada)
                     with self.assertRaises(RegraViolada):
                         regras.alterar_status(inscricao, self.is_user, acao)
@@ -810,6 +811,138 @@ class InscricaoEmLoteTests(TestCase):
 
     def test_tela_de_inscricoes_leva_ao_lote(self):
         self.assertContains(self.client.get(reverse('trilhas:inscricoes')), self.url)
+
+
+class DesistenciaTests(TestCase):
+    """T8 · Revisão v0.5: a conta do empreendimento desiste (INS-12, RN-18; plano 11)."""
+
+    def setUp(self):
+        self.empreendimento, self.trilha = criar_par()
+        self.conta = self.empreendimento.representante
+        self.professor = self.trilha.usuario_criador
+        self.is_user = Usuario.objects.create_user('is@ufsm.br', 'IS', 'senha-forte-123',
+                                                   papel=Usuario.Papel.IS)
+        self.inscricao = regras.inscrever(self.empreendimento, self.trilha, self.is_user)
+        self.inscricao.motivo = 'motivo antigo'
+        self.inscricao.save(update_fields=['motivo'])
+        self.url = reverse('trilhas:desistir', args=[self.inscricao.pk])
+
+    def recarregar(self):
+        self.inscricao.refresh_from_db()
+        return self.inscricao
+
+    def test_a20_desistencia_cancela_e_registra_a_conta_do_empreendimento(self):
+        """A-20 (INS-12): confirmação, depois Cancelada, com data e quem cancelou; motivo intocado."""
+        self.client.force_login(self.conta)
+        minhas = self.client.get(reverse('trilhas:inscritas'))
+        self.assertContains(minhas, self.url)
+        confirmacao = self.client.get(self.url)
+        self.assertContains(confirmacao, 'Desistir da trilha')
+        self.assertEqual(self.recarregar().status, Inscricao.Status.ATIVA)  # o GET não muda nada
+
+        resposta = self.client.post(self.url)
+        self.assertRedirects(resposta, reverse('trilhas:inscritas'))
+        inscricao = self.recarregar()
+        self.assertEqual(inscricao.status, Inscricao.Status.CANCELADA)
+        self.assertIsNotNone(inscricao.cancelado_em)
+        self.assertEqual(inscricao.cancelado_por, self.conta)
+        self.assertEqual(inscricao.motivo, 'motivo antigo')
+        self.assertTrue(inscricao.foi_desistencia)
+
+        self.client.force_login(self.is_user)
+        self.assertContains(self.client.get(reverse('trilhas:inscricoes')), 'Desistência')
+        self.assertContains(
+            self.client.get(reverse('empreendimentos:perfil', args=[self.empreendimento.pk])),
+            'Desistência',
+        )
+
+    def test_a22_nao_desiste_de_trilha_de_etapa(self):
+        """A-22 (RN-18): sem botão na trilha de etapa; o POST forjado é recusado e nada muda."""
+        etapa = Inscricao.objects.exclude(trilha__etapa='').get(empreendimento=self.empreendimento)
+        self.assertFalse(regras.pode_desistir(self.conta, etapa))
+        self.client.force_login(self.conta)
+        url = reverse('trilhas:desistir', args=[etapa.pk])
+        self.assertNotContains(self.client.get(reverse('trilhas:inscritas')), url)
+        self.assertRedirects(self.client.post(url), reverse('trilhas:inscritas'))
+        self.assertRedirects(self.client.get(url), reverse('trilhas:inscritas'))
+        etapa.refresh_from_db()
+        self.assertEqual(etapa.status, Inscricao.Status.ATIVA)
+        with self.assertRaises(RegraViolada):
+            regras.desistir(etapa, self.conta)
+
+    def test_a23_conta_de_outro_empreendimento_nao_desiste(self):
+        """A-23 (INS-12): a conta de outro empreendimento recebe 403; nada muda."""
+        outra = Usuario.objects.create_user('outra@emp.com', 'Outra', 'senha-forte-123',
+                                            papel=Usuario.Papel.EMPREENDEDOR)
+        Empreendimento.objects.create(nome='Outro', tipo='Artesanato', representante=outra)
+        self.client.force_login(outra)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self.client.post(self.url).status_code, 403)
+        self.assertEqual(self.recarregar().status, Inscricao.Status.ATIVA)
+        with self.assertRaises(PermissionDenied):
+            regras.desistir(self.inscricao, outra)
+
+    def test_a24_nao_desiste_de_inscricao_concluida_ou_cancelada(self):
+        """A-24 (3.9.1): concluída, cancelada ou pausada (decisão 7.12): recusa, sem botão."""
+        for acao in ('pausar', 'concluir', 'cancelar'):
+            with self.subTest(acao=acao):
+                inscricao = Inscricao.objects.get(pk=self.inscricao.pk)
+                if inscricao.status != Inscricao.Status.ATIVA:
+                    inscricao = regras.inscrever(self.empreendimento, self.trilha, self.is_user)
+                regras.alterar_status(inscricao, self.is_user, acao)
+                inscricao.refresh_from_db()
+                self.assertFalse(regras.pode_desistir(self.conta, inscricao))
+                with self.assertRaises(RegraViolada):
+                    regras.desistir(inscricao, self.conta)
+                self.client.force_login(self.conta)
+                self.client.post(reverse('trilhas:desistir', args=[inscricao.pk]))
+                status = inscricao.status
+                inscricao.refresh_from_db()
+                self.assertEqual(inscricao.status, status)
+                if acao == 'pausar':
+                    regras.alterar_status(inscricao, self.is_user, 'cancelar')
+
+    def test_a25_professor_nao_muda_inscricao(self):
+        """A-25 (INS-06): o professor, mesmo dono da trilha, não pausa, reativa, cancela,
+        conclui nem desiste."""
+        for acao in ('pausar', 'reativar', 'cancelar', 'concluir', 'desistir'):
+            with self.subTest(acao=acao):
+                with self.assertRaises(PermissionDenied):
+                    regras.alterar_status(self.inscricao, self.professor, acao)
+        with self.assertRaises(PermissionDenied):
+            regras.desistir(self.inscricao, self.professor)
+        self.client.force_login(self.professor)
+        self.assertEqual(self.client.post(self.url).status_code, 403)
+        self.assertEqual(
+            self.client.post(reverse('trilhas:alterar_inscricao',
+                                     args=[self.inscricao.pk, 'cancelar'])).status_code, 403,
+        )
+        self.assertEqual(self.recarregar().status, Inscricao.Status.ATIVA)
+
+    def test_a26_rotulo_distingue_desistencia_de_cancelamento_pela_is(self):
+        """A-26 (3.5.5): "Desistência", "Cancelada pela IS"; a antiga sem quem cancelou é da IS."""
+        regras.desistir(self.inscricao, self.conta)
+        self.assertEqual(self.recarregar().rotulo_status, 'Desistência')
+
+        pela_is = regras.inscrever(self.empreendimento, self.trilha, self.is_user)
+        regras.alterar_status(pela_is, self.is_user, 'cancelar')
+        pela_is.refresh_from_db()
+        self.assertEqual(pela_is.cancelado_por, self.is_user)
+        self.assertEqual(pela_is.rotulo_status, 'Cancelada pela IS')
+
+        antiga = Inscricao.objects.create(empreendimento=self.empreendimento, trilha=self.trilha,
+                                          status=Inscricao.Status.CANCELADA)
+        self.assertIsNone(antiga.cancelado_por)
+        self.assertEqual(antiga.rotulo_status, 'Cancelada pela IS')
+        self.assertEqual(Inscricao.objects.get(pk=self.inscricao.pk).rotulo_status, 'Desistência')
+        ativa = Inscricao.objects.exclude(trilha__etapa='').get(empreendimento=self.empreendimento)
+        self.assertEqual(ativa.rotulo_status, 'Ativa')
+
+    def test_desistencia_tira_a_trilha_de_minhas_trilhas(self):
+        """3.9.5: depois de desistir, a trilha sai de "Minhas trilhas"."""
+        regras.desistir(self.inscricao, self.conta)
+        self.client.force_login(self.conta)
+        self.assertNotContains(self.client.get(reverse('trilhas:inscritas')), 'Precificação')
 
 
 class MigracaoF4Tests(TransactionTestCase):

@@ -506,6 +506,7 @@ TRANSICOES_INSCRICAO = {
         'cancelado_em',
     ),
     'concluir': ({Inscricao.Status.ATIVA}, Inscricao.Status.CONCLUIDA, 'concluido_em'),
+    'desistir': ({Inscricao.Status.ATIVA}, Inscricao.Status.CANCELADA, 'cancelado_em'),  # 3.9.1
 }
 ACOES_COM_MOTIVO = ('pausar', 'cancelar')  # tabela de 3.5
 
@@ -523,6 +524,8 @@ def alterar_status(inscricao, usuario, acao, motivo=''):
     origens, destino, campo_data = TRANSICOES_INSCRICAO[acao]
     if inscricao.status not in origens:
         raise RegraViolada('Esta ação não é permitida para o status atual.')
+    if acao == 'desistir':
+        raise PermissionDenied  # desistir é só da conta do empreendimento (INS-12)
     if acao == 'concluir' and inscricao.trilha.e_de_etapa:
         raise RegraViolada(
             'A inscrição numa trilha de etapa só é concluída ao avançar a etapa.'
@@ -535,8 +538,46 @@ def alterar_status(inscricao, usuario, acao, motivo=''):
     inscricao.status = destino
     setattr(inscricao, campo_data, agora)
     campos = ['status', campo_data]
+    if acao == 'cancelar':
+        inscricao.cancelado_por = usuario  # 3.5.5: a IS
+        campos.append('cancelado_por')
     motivo = motivo.strip()
     if acao in ACOES_COM_MOTIVO and motivo:
         inscricao.motivo = motivo
         campos.append('motivo')
     inscricao.save(update_fields=campos)
+
+
+def pode_desistir(usuario, inscricao):
+    """INS-12, RN-18 (spec 3.9; plano 11.4): a conta do empreendimento, em trilha
+    personalizada, com a inscrição ativa. Os templates usam para mostrar o botão."""
+    origens = TRANSICOES_INSCRICAO['desistir'][0]
+    return (
+        usuario.is_authenticated
+        and usuario.papel == Usuario.Papel.EMPREENDEDOR
+        and inscricao.empreendimento.representante_id == usuario.pk
+        and not inscricao.trilha.e_de_etapa
+        and inscricao.status in origens
+    )
+
+
+def desistir(inscricao, usuario):
+    """INS-12 (spec 3.9): a conta do empreendimento desiste; a inscrição fica cancelada,
+    com quem cancelou. Recusa: outra conta (A-23), trilha de etapa (A-22, RN-18) e status
+    fora das origens (A-24). O motivo não muda (3.9.3)."""
+    if not (
+        usuario.is_authenticated
+        and usuario.papel == Usuario.Papel.EMPREENDEDOR
+        and inscricao.empreendimento.representante_id == usuario.pk
+    ):
+        raise PermissionDenied
+    if inscricao.trilha.e_de_etapa:
+        raise RegraViolada('Não é possível desistir de uma trilha de etapa.')
+    origens, destino, campo_data = TRANSICOES_INSCRICAO['desistir']
+    if inscricao.status not in origens:
+        raise RegraViolada('Só é possível desistir de uma inscrição ativa.')
+    inscricao.status = destino
+    setattr(inscricao, campo_data, timezone.now())
+    inscricao.cancelado_por = usuario
+    inscricao.save(update_fields=['status', campo_data, 'cancelado_por'])
+    return inscricao

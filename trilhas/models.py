@@ -160,6 +160,14 @@ class Inscricao(models.Model):
     reativado_em = models.DateTimeField('reativado em', null=True, blank=True)
     concluido_em = models.DateTimeField('concluído em', null=True, blank=True)
     motivo = models.TextField('motivo', blank=True)
+    cancelado_por = models.ForeignKey(  # 3.5.5; vazio nas canceladas antes da v0.5
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='inscricoes_canceladas',
+        verbose_name='cancelado por',
+    )
 
     class Meta:
         verbose_name = 'inscrição'
@@ -175,6 +183,22 @@ class Inscricao(models.Model):
 
     def __str__(self):
         return f'{self.empreendimento} → {self.trilha}'
+
+    @property
+    def foi_desistencia(self):
+        """INS-12: cancelada pela própria conta do empreendimento (plano 11.2)."""
+        return (
+            self.status == self.Status.CANCELADA
+            and self.cancelado_por_id is not None
+            and self.cancelado_por_id == self.empreendimento.representante_id
+        )
+
+    @property
+    def rotulo_status(self):
+        """3.5.5: as telas distinguem a desistência do cancelamento pela IS."""
+        if self.status == self.Status.CANCELADA:
+            return 'Desistência' if self.foi_desistencia else 'Cancelada pela IS'
+        return self.get_status_display()
 
 
 class Execucao(models.Model):

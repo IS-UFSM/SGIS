@@ -453,10 +453,13 @@ def trilhas_inscritas_view(request):
         .select_related('empreendimento', 'trilha')
         .order_by('empreendimento__nome', '-inscrito_em')
     )
+    inscricoes = list(inscricoes)
+    for inscricao in inscricoes:  # F4 T8 (plano 11.6): o botão só onde pode desistir
+        inscricao.pode_desistir = regras.pode_desistir(request.user, inscricao)
     return render(request, 'trilhas/trilhas_inscritas.html', {
         'inscricoes': inscricoes,
-        'inscricoes_atuais': inscricoes.filter(status__in=regras.STATUS_EM_ANDAMENTO),
-        'historico': inscricoes.filter(status=Inscricao.Status.CONCLUIDA),
+        'inscricoes_atuais': [i for i in inscricoes if i.status in regras.STATUS_EM_ANDAMENTO],
+        'historico': [i for i in inscricoes if i.status == Inscricao.Status.CONCLUIDA],
     })
 
 
@@ -575,3 +578,27 @@ def execucao_liberar_view(request, pk):
             f'"{execucao.atividade.titulo}" liberada para {execucao.inscricao.empreendimento}.',
         )
     return redirect('trilhas:liberacao', pk=execucao.inscricao.trilha_id)
+
+
+@papel_requerido(Usuario.Papel.EMPREENDEDOR)
+def desistir_view(request, pk):
+    """INS-12 (spec 3.9; plano 11.5): GET confirma, POST desiste. Outra conta: 403 (A-23)."""
+    inscricao = get_object_or_404(
+        Inscricao.objects.select_related('empreendimento', 'trilha'), pk=pk,
+    )
+    if inscricao.empreendimento.representante_id != request.user.pk:
+        raise PermissionDenied
+    try:
+        if request.method == 'POST':
+            regras.desistir(inscricao, request.user)
+            messages.success(request, f'Você desistiu da trilha "{inscricao.trilha}".')
+            return redirect('trilhas:inscritas')
+        if not regras.pode_desistir(request.user, inscricao):
+            raise RegraViolada(
+                'Não é possível desistir de uma trilha de etapa.' if inscricao.trilha.e_de_etapa
+                else 'Só é possível desistir de uma inscrição ativa.'
+            )
+    except RegraViolada as erro:
+        messages.error(request, str(erro))
+        return redirect('trilhas:inscritas')
+    return render(request, 'trilhas/desistir.html', {'inscricao': inscricao})
