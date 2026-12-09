@@ -300,3 +300,64 @@ class PainelTests(Base):
         with CaptureQueriesContext(connection) as muitos:
             self.client.get(self.url)
         self.assertEqual(len(poucos), len(muitos))
+
+
+class ProfessoresTests(Base):
+    """T3: quadro por professor (EST-02, 3.2)."""
+
+    def marcar(self, inscricao, quantas):
+        for execucao in list(inscricao.execucoes.order_by('pk'))[:quantas]:
+            regras_execucao.executar(execucao, inscricao.empreendimento.representante, 'marcar')
+
+    def test_a08_quadro_por_professor_ordenado_por_aguardando(self):
+        """A-08 (EST-02): X com 2 publicadas, 3 atendidos e 4 aguardando vem antes de Y, com 1."""
+        x = criar_usuario('x@ufsm.br', Usuario.Papel.PROFESSOR)
+        x.nome = 'Zeca'  # por nome viria depois de Ana
+        x.save()
+        y = criar_usuario('y@ufsm.br', Usuario.Papel.PROFESSOR)
+        y.nome = 'Ana'
+        y.save()
+        criar_usuario('inativo@ufsm.br', Usuario.Papel.PROFESSOR, ativo=False)
+        t1 = self.trilha('Um', dono=x, atividades=('A', 'B', 'C'))
+        t2 = self.trilha('Dois', dono=x, atividades=('D',))
+        Trilha.objects.create(titulo='Rascunho', usuario_criador=x)
+        a, b, c = (self.empreendimento(nome) for nome in ('Aa', 'Bb', 'Cc'))
+        self.marcar(self.inscrever(a, t1), 3)
+        self.marcar(self.inscrever(b, t2), 1)
+        self.inscrever(c, t1)
+        self.inscrever(a, t2)  # A conta uma vez só
+        self.marcar(self.inscrever(self.empreendimento('Dd'), self.trilha('Três', dono=y)), 1)
+
+        linhas = {linha.professor.email: linha for linha in calculos.por_professor()}
+        self.assertNotIn('inativo@ufsm.br', linhas)
+        rascunho, publicadas, arquivadas, atendidos, aguardando, antiga = linhas['x@ufsm.br'].valores
+        self.assertEqual((rascunho, publicadas, arquivadas, atendidos, aguardando, antiga),
+                         (1, 2, 0, 3, 4, '0 dias'))
+        ordem = [linha.professor.email for linha in calculos.por_professor()]
+        self.assertLess(ordem.index('x@ufsm.br'), ordem.index('y@ufsm.br'))
+
+    def test_atendidos_igual_a_regra_da_f3(self):
+        """Plano, seção 3: os atendidos do quadro são os de `regras.empreendimentos_atendidos` (RN-03)."""
+        trilha = self.trilha(atividades=('A',))
+        outra = self.trilha('Outra', atividades=('B',))
+        for nome in ('Aa', 'Bb'):
+            inscricao = self.inscrever(self.empreendimento(nome), trilha)
+            self.inscrever(inscricao.empreendimento, outra)
+        cancelada = self.inscrever(self.empreendimento('Cc'), outra)
+        regras.alterar_status(cancelada, self.is_, 'cancelar')
+        self.etapa(self.empreendimento('Só etapa'), Trilha.Etapa.INCUBACAO)
+
+        for linha in calculos.por_professor():
+            with self.subTest(professor=linha.professor.email):
+                self.assertEqual(
+                    linha.valores[3], regras.empreendimentos_atendidos(linha.professor).count(),
+                )
+
+    def test_quadro_aparece_no_painel_com_explicacao_por_coluna(self):
+        """3.2 e 3.4: o quadro está no painel, com "Como é calculado" de cada coluna."""
+        self.client.force_login(self.is_)
+        html = self.client.get('/estatisticas/').content.decode()
+        self.assertIn('Por professor', html)
+        for rotulo, explicacao in calculos.colunas_professor():
+            with self.subTest(coluna=rotulo):
+                self.assertIn(escape(explicacao), html)
