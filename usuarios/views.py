@@ -5,6 +5,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
+from banners import regras as regras_banners
 from empreendimentos.forms import ContatoCriacaoForm, EmpreendimentoCadastroForm
 from sgis.excecoes import RegraViolada
 from trilhas import regras as regras_trilhas
@@ -55,15 +56,17 @@ def logout_view(request):
 
 @login_required
 def home_view(request):
-    """Página inicial após o login."""
+    """Início de cada papel (F10, 3.5.4), com os banners destinados a ele (BAN-03)."""
     destinos = {
-        Usuario.Papel.PROFESSOR: 'trilhas:painel',  # F6, decisão 7.2
-        Usuario.Papel.EMPREENDEDOR: 'trilhas:inscritas',
-        Usuario.Papel.ADMIN: 'admin:usuarios_usuario_changelist',
+        Usuario.Papel.PROFESSOR: 'trilhas:painel',  # F6, decisão 7.2: o painel tem os banners
+        Usuario.Papel.ADMIN: 'admin:usuarios_usuario_changelist',  # RN-16: sem banners
     }
     if destino := destinos.get(request.user.papel):
         return redirect(destino)
-    return render(request, 'usuarios/home.html')
+    modelo = {
+        Usuario.Papel.EMPREENDEDOR: 'usuarios/inicio_empreendedor.html',  # F10, decisão 7.2
+    }.get(request.user.papel, 'usuarios/home.html')
+    return render(request, modelo, {'banners': regras_banners.banners_do_inicio(request.user)})
 
 
 @papel_requerido(Usuario.Papel.IS)

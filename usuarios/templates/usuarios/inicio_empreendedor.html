@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+
+{% block titulo %}Início — SGIS{% endblock %}
+
+{% block conteudo %}
+  <h1 class="text-2xl font-bold text-slate-900">Olá, {{ user.nome }}!</h1>
+  {% if user.empreendimento %}
+    <p class="mt-1 text-sm text-slate-600">Conta do empreendimento {{ user.empreendimento.nome }}.</p>
+  {% endif %}
+
+  <div class="mt-6">
+    {% include "banners/_carrossel.html" %}
+  </div>
+
+  {# F10, decisão 7.2: o resto do Início do empreendedor depende de outras features. #}
+  <nav aria-label="Atalhos" class="flex flex-wrap gap-3">
+    <a href="{% url 'trilhas:inscritas' %}" class="botao-principal">Minhas trilhas</a>
+    <a href="{% url 'trilhas:minhas_atividades' %}" class="botao-secundario">Minhas atividades</a>
+    {% if user.empreendimento %}
+      <a href="{% url 'empreendimentos:perfil' user.empreendimento.pk %}" class="botao-secundario">Meu empreendimento</a>
+    {% endif %}
+  </nav>
+{% endblock %}
