@@ -34,6 +34,13 @@ TRANSICOES_EXECUCAO = {
         {Inscricao.Status.ATIVA},
         False,
     ),
+    'desfazer': (  # EXE-05 (S): enquanto aguarda validação
+        {Execucao.Status.AGUARDANDO},
+        Execucao.Status.PENDENTE,
+        EMPREENDIMENTO,
+        {Inscricao.Status.ATIVA},
+        False,
+    ),
     'validar': (
         {Execucao.Status.AGUARDANDO},
         Execucao.Status.CONCLUIDA,
@@ -53,6 +60,7 @@ TRANSICOES_EXECUCAO = {
 # Linha do histórico gravada por cada ação (3.4).
 ACAO_HISTORICO = {
     'marcar': HistoricoExecucao.Acao.MARCADA,
+    'desfazer': HistoricoExecucao.Acao.DESFEITA,
     'validar': HistoricoExecucao.Acao.VALIDADA,
     'devolver': HistoricoExecucao.Acao.DEVOLVIDA,
 }
