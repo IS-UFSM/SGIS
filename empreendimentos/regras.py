@@ -8,10 +8,12 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.utils import timezone
 
+from sgis.excecoes import RegraViolada
+from sgis.texto import limpar_html, texto_vazio
 from trilhas import regras as regras_trilhas
 from usuarios.models import Usuario
 
-from .models import Contato, Empreendimento
+from .models import Contato, Empreendimento, NotaProntuario
 
 
 def empreendimentos_visiveis(usuario):
@@ -95,3 +97,38 @@ def remover_contato(usuario, contato):
     """3.3a.7 e A-16d: o contato é apagado de vez. Sem ele, pode ficar sem responsável."""
     exigir_edicao(usuario)
     contato.delete()
+
+
+# Prontuário (F7, specs/F7-prontuario/spec.md, seção 3). Notas só se acrescentam (PRN-04).
+
+def pode_ler_prontuario(usuario, empreendimento):
+    """PRN-03 (3.4): a mesma regra de ver o perfil (EMP-05)."""
+    return pode_ver(usuario, empreendimento)
+
+
+def pode_escrever_prontuario(usuario, empreendimento):
+    """PRN-02 (3.3): a IS, em qualquer empreendimento; o professor, nos que atende, com
+    inscrição em qualquer status (RN-03, A-05). Nunca a conta do empreendimento nem o admin."""
+    if not usuario.is_authenticated:
+        return False
+    if usuario.papel == Usuario.Papel.IS:
+        return True
+    if usuario.papel == Usuario.Papel.PROFESSOR:
+        return regras_trilhas.empreendimentos_atendidos(usuario).filter(pk=empreendimento.pk).exists()
+    return False
+
+
+def escrever_nota(empreendimento, usuario, texto):
+    """PRN-01, PRN-02: grava a nota com o autor e a data do servidor (Art. 3.4, A-08).
+
+    Recusa, nesta ordem: quem não pode escrever (403; A-03, A-04), empreendimento
+    desativado (decisão 7.2; A-11) e texto vazio depois da limpeza (A-10).
+    """
+    if not pode_escrever_prontuario(usuario, empreendimento):
+        raise PermissionDenied
+    if not empreendimento.ativo:
+        raise RegraViolada('Empreendimento desativado: o prontuário fica só para leitura.')
+    texto = limpar_html(texto)  # RN-19: limpo antes de gravar
+    if texto_vazio(texto):
+        raise RegraViolada('Escreva o texto da nota.')
+    return NotaProntuario.objects.create(empreendimento=empreendimento, autor=usuario, texto=texto)

@@ -1,6 +1,6 @@
 from django import forms
 
-from sgis.texto import TextoFormatadoField
+from sgis.texto import TextoFormatadoField, texto_vazio
 from usuarios.forms import CLASSES_INPUT
 
 from .models import Contato, Empreendimento
@@ -107,3 +107,19 @@ class ContatoCriacaoForm(ContatoForm):
 
     def has_changed(self):
         return any(name in self.changed_data for name in ('nome', 'funcao', 'email', 'telefone'))
+
+
+class NotaForm(forms.Form):
+    """PRN-01: só o texto da nota. Autor, data e empreendimento vêm do servidor (A-08).
+
+    Sem limite de tamanho (decisão 7.4). Recusa a nota vazia no campo; a regra recusa de
+    novo, para o POST forjado (A-10).
+    """
+
+    texto = TextoFormatadoField(label='Nova nota', required=False)
+
+    def clean_texto(self):
+        texto = self.cleaned_data['texto']
+        if texto_vazio(texto):
+            raise forms.ValidationError('Escreva o texto da nota.', code='vazio')
+        return texto

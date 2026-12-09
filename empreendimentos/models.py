@@ -94,3 +94,30 @@ class Contato(models.Model):
 
     def __str__(self):
         return self.nome
+
+
+class NotaProntuario(models.Model):
+    """Nota do prontuário (PRN-01). Só é acrescentada; nunca editada nem apagada (PRN-04, RN-11)."""
+
+    empreendimento = models.ForeignKey(
+        Empreendimento,
+        on_delete=models.PROTECT,
+        related_name='notas',
+        verbose_name='empreendimento',
+    )
+    autor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='notas_prontuario',
+        verbose_name='autor',
+    )
+    texto = models.TextField('texto')  # HTML limpo (TXT-01), sem limite (decisão 7.4)
+    criada_em = models.DateTimeField('criada em', auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'nota do prontuário'
+        verbose_name_plural = 'notas do prontuário'
+        ordering = ['-criada_em', '-id']  # mais recente primeiro (PRN-01)
+
+    def __str__(self):
+        return f'{self.empreendimento} · {self.criada_em:%d/%m/%Y}'
