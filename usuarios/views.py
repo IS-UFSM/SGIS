@@ -63,6 +63,7 @@ ATALHOS_DA_IS = [
     ('Inscrições', 'trilhas:inscricoes', 'Inscrever, pausar, concluir e cancelar.'),
     ('Fila de validação', 'trilhas:fila_validacao', 'Atividades aguardando validação.'),
     ('Banners', 'banners:lista', 'Avisos com imagem no Início de cada papel.'),
+    ('Estatísticas', 'estatisticas:painel', 'Números do programa de incubação.'),
 ]
 
 

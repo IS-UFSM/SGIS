@@ -22,5 +22,6 @@ urlpatterns = [
     path('empreendimentos/', include('empreendimentos.urls')),
     path('trilhas/', include('trilhas.urls')),
     path('banners/', include('banners.urls')),
+    path('estatisticas/', include('estatisticas.urls')),  # F9
     path('', views.home_view, name='home'),
 ]

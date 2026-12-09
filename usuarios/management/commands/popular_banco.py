@@ -17,6 +17,13 @@ from usuarios.models import Usuario
 class Command(BaseCommand):
     help = 'Popula o banco de dados com dados de teste/mock (usuários, empreendimentos e trilhas).'
 
+    def add_arguments(self, parser):
+        parser.add_argument(
+            '--volume', action='store_true',
+            help='Acrescenta o volume de referência da F9 (100 empreendimentos, 30 trilhas, '
+                 '2.000 execuções), para medir o painel de estatísticas.',
+        )
+
     @transaction.atomic
     def handle(self, *args, **options):
         if not settings.DEBUG:
@@ -222,6 +229,9 @@ class Command(BaseCommand):
             self.stdout.write(f'  [OK] Inscrição para o painel: {nome_emp} ({situacao})')
 
         # 5. Banners (F10): um para todos os papéis e um só para empreendedores.
+        if options['volume']:
+            self._volume(usuarios['professor.carlos@sgis.com'], usuarios['is@sgis.com'])
+
         exemplos_banner = (
             ('Feira de Economia Solidária', 'Cartaz azul da Feira de Economia Solidária', (0, 0, 143),
              {'para_empreendedores': True, 'para_professores': True, 'para_is': True}, 1),
@@ -241,6 +251,36 @@ class Command(BaseCommand):
                 self.stdout.write(f'  [OK] Banner: {titulo}')
 
         self.stdout.write(self.style.SUCCESS('\nDados de mock populados com sucesso!'))
+
+    def _volume(self, professor, is_):
+        """F9, 3.6 e decisão 7.3: 100 empreendimentos, 30 trilhas com 10 atividades e cada
+        empreendimento em 2 trilhas, o que dá 2.000 execuções. Só para medir em desenvolvimento."""
+        trilhas = []
+        for numero in range(1, 31):
+            trilha, _ = Trilha.objects.get_or_create(
+                titulo=f'Volume {numero:02d}', defaults={'usuario_criador': professor},
+            )
+            self._preencher_e_publicar(trilha, [
+                (f'Atividade {ordem}', '', 7 * ordem) for ordem in range(1, 11)
+            ])
+            trilhas.append(trilha)
+        status = list(Execucao.Status)
+        for numero in range(1, 101):
+            conta, _ = Usuario.objects.get_or_create(
+                email=f'volume{numero:03d}@sgis.com',
+                defaults={'nome': f'Conta Volume {numero:03d}', 'papel': Usuario.Papel.EMPREENDEDOR},
+            )
+            empreendimento, criado = Empreendimento.objects.get_or_create(
+                nome=f'Volume {numero:03d}', defaults={'tipo': 'Serviços', 'representante': conta},
+            )
+            if not criado:
+                continue
+            for trilha in (trilhas[numero % 30], trilhas[(numero + 7) % 30]):
+                inscricao = regras.inscrever(empreendimento, trilha, is_)
+                for indice, execucao in enumerate(inscricao.execucoes.order_by('pk')):
+                    Execucao.objects.filter(pk=execucao.pk).update(status=status[(numero + indice) % 4])
+        total = Execucao.objects.filter(inscricao__trilha__titulo__startswith='Volume ').count()
+        self.stdout.write(f'  [OK] Volume da F9: {total} execuções nas trilhas "Volume"')
 
     def _preencher_e_publicar(self, trilha, atividades):
         """Cria as atividades que faltam e publica a trilha, se ainda for rascunho."""

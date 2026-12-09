@@ -6,10 +6,14 @@ devolve `Numero`s. A explicação de cada número fica logo acima da função qu
 """
 from dataclasses import dataclass
 
+from urllib.parse import urlencode
+
 from django.db.models import Count, F, Min, Q, Subquery
+from django.urls import reverse
 from django.utils import timezone
 
 from empreendimentos.models import Empreendimento
+from empreendimentos.views import SEM_ETAPA
 from trilhas import regras, regras_execucao
 from trilhas.models import Execucao, HistoricoExecucao, Inscricao, Trilha
 from usuarios.models import Usuario
@@ -30,6 +34,11 @@ def _explicar(*partes):
     return ' '.join((*partes, MOMENTO))
 
 
+def _lista(rota, **filtros):
+    """3.1.4: a lista correspondente, já filtrada."""
+    return f'{reverse(rota)}?{urlencode(filtros)}' if filtros else reverse(rota)
+
+
 def _dias(numero):
     return f'{numero} dia{"" if numero == 1 else "s"}'
 
@@ -37,6 +46,7 @@ def _dias(numero):
 # Contas (EST-01, A-01) -----------------------------------------------------------------
 
 PAPEIS_CONTADOS = (Usuario.Papel.IS, Usuario.Papel.PROFESSOR, Usuario.Papel.EMPREENDEDOR)
+PAPEIS_DA_LISTA = (Usuario.Papel.PROFESSOR, Usuario.Papel.EMPREENDEDOR)
 EXPLICA_CONTAS = (
     'Contas de {papel} {situacao}. Uma conta do empreendimento é uma só, compartilhada pelas '
     'pessoas dele. O administrador do sistema não entra na contagem.'
@@ -60,6 +70,8 @@ def contas():
                 f'{rotulo}: {situacao}s',
                 contagem.get((papel.value, ativa), 0),
                 _explicar(EXPLICA_CONTAS.format(papel=rotulo.lower(), situacao=f'{situacao}s')),
+                # A lista de contas só mostra professores e empreendedores (ACE-09).
+                _lista('contas', papel=papel.value, status=situacao) if papel in PAPEIS_DA_LISTA else '',
             )
             for ativa, situacao in ((True, 'ativa'), (False, 'desativada'))
         )))
@@ -99,15 +111,19 @@ def empreendimentos():
     )
     return {
         'situacao': [
-            Numero('Ativos', situacao['ativos'], _explicar(EXPLICA_SITUACAO.format(situacao='ativos'))),
+            Numero('Ativos', situacao['ativos'], _explicar(EXPLICA_SITUACAO.format(situacao='ativos')),
+                   _lista('empreendimentos:lista', situacao='ativos')),
             Numero('Desativados', situacao['desativados'],
-                   _explicar(EXPLICA_SITUACAO.format(situacao='desativados'))),
+                   _explicar(EXPLICA_SITUACAO.format(situacao='desativados')),
+                   _lista('empreendimentos:lista', situacao='desativados')),
         ],
         'por_etapa': [
             *(Numero(etapa.label, por_etapa[etapa.value],
-                     _explicar(EXPLICA_ETAPA.format(etapa=etapa.label)))
+                     _explicar(EXPLICA_ETAPA.format(etapa=etapa.label)),
+                     _lista('empreendimentos:lista', situacao='ativos', etapa=etapa.value))
               for etapa in Trilha.Etapa),
-            Numero('Sem etapa', por_etapa['sem_etapa'], _explicar(EXPLICA_SEM_ETAPA)),
+            Numero('Sem etapa', por_etapa['sem_etapa'], _explicar(EXPLICA_SEM_ETAPA),
+                   _lista('empreendimentos:lista', situacao='ativos', etapa=SEM_ETAPA)),
         ],
         'concluiram': Numero('Concluíram a incubação', por_etapa['concluiram'],
                              _explicar(EXPLICA_CONCLUIRAM)),
@@ -257,7 +273,8 @@ def fila(hoje=None):
     totais = aguardando_validacao().aggregate(total=Count('pk'), mais_antiga=Min('marcada_em'))
     idade = mais_antiga(totais['mais_antiga'], hoje)
     return {
-        'total': Numero('Aguardando validação', totais['total'], _explicar(EXPLICA_FILA)),
+        'total': Numero('Aguardando validação', totais['total'], _explicar(EXPLICA_FILA),
+                        _lista('trilhas:fila_validacao')),
         'mais_antiga': Numero(
             'Mais antiga na fila', idade,
             _explicar(EXPLICA_MAIS_ANTIGA, *([EXPLICA_FILA_VAZIA] if idade == SEM_DADO else [])),

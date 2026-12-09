@@ -1,0 +1,13 @@
+{# F9, 3.4: o número, com link para a lista quando existe, e "Como é calculado" em texto. #}
+<div class="cartao flex flex-col gap-1">
+  <dt class="text-sm font-medium text-slate-600">{{ numero.rotulo }}</dt>
+  <dd class="text-2xl font-bold text-slate-900">
+    {% if numero.link %}<a href="{{ numero.link }}" class="text-is-azul hover:underline">{{ numero.valor }}</a>{% else %}{{ numero.valor }}{% endif %}
+  </dd>
+  <dd>
+    <details class="text-sm">
+      <summary class="cursor-pointer font-semibold text-is-azul">Como é calculado</summary>
+      <p class="mt-1 text-slate-700">{{ numero.explicacao }}</p>
+    </details>
+  </dd>
+</div>
