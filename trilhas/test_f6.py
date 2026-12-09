@@ -5,6 +5,7 @@ from datetime import timedelta
 from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
 from django.utils import timezone
 
 from empreendimentos import regras as regras_empreendimentos
@@ -211,3 +212,111 @@ class FiltrosTests(PainelBaseTests):
         self.assertEqual((um, dez), (1, 10))
         self.assertEqual(consultas_com_um, consultas_com_dez)
         self.assertLessEqual(consultas_com_dez, 3)
+
+
+class PainelTelaTests(PainelBaseTests):
+    """T2: a tela do painel, o Início do professor e quem é negado."""
+
+    def abrir(self, usuario=None, **filtros):
+        self.client.force_login(usuario or self.prof_x)
+        return self.client.get(reverse('trilhas:painel'), filtros)
+
+    def test_a01_painel_mostra_atendidos_com_progresso_aguardando_e_atrasadas(self):
+        """A-01 (PRO-01, J-6): A e B, cada um com as trilhas de X, o progresso, quantas
+        aguardam validação (com link para a fila) e quantas estão atrasadas."""
+        a, b = self.empreendimento('A'), self.empreendimento('B')
+        inscricao_a = self.inscrever(a, self.trilha_x)
+        self.inscrever(b, self.outra_x)
+        um, dois = inscricao_a.execucoes.all()
+        regras_execucao.executar(um, a.representante, 'marcar')
+        self.atrasar(dois)
+        pagina = self.abrir()
+        self.assertContains(pagina, reverse('empreendimentos:perfil', args=[a.pk]))
+        self.assertContains(pagina, reverse('empreendimentos:perfil', args=[b.pk]))
+        self.assertContains(pagina, 'Precificação')
+        self.assertContains(pagina, 'Vendas')
+        self.assertContains(pagina, '0 de 2 obrigatórias')
+        self.assertContains(pagina, '1 aguardando validação')
+        self.assertContains(pagina, f"{reverse('trilhas:fila_validacao')}?inscricao={inscricao_a.pk}")
+        self.assertContains(pagina, '1 atrasada')
+
+    def test_a05_inscricao_concluida_continua_no_painel_e_perfil_abre(self):
+        """A-05 (PRO-03, J-6): com a inscrição concluída, A continua no painel, em leitura,
+        e X abre o perfil de A."""
+        a = self.empreendimento('A')
+        inscricao = self.inscrever(a, self.trilha_x)
+        self.concluir_todas(inscricao)
+        regras.alterar_status(inscricao, self.is_user, 'concluir')
+        pagina = self.abrir()
+        self.assertContains(pagina, 'Concluída')
+        self.assertNotContains(pagina, 'aguardando validação')
+        self.assertEqual(
+            self.client.get(reverse('empreendimentos:perfil', args=[a.pk])).status_code, 200,
+        )
+
+    def test_a06_professor_que_nao_atende_nao_ve_e_recebe_403_no_perfil(self):
+        """A-06 (RN-03): Z não vê A no painel e recebe 403 no perfil de A."""
+        a = self.empreendimento('Ateliê')
+        self.inscrever(a, self.trilha_x)
+        prof_z = criar_usuario('z@ufsm.br', Usuario.Papel.PROFESSOR)
+        pagina = self.abrir(prof_z)
+        self.assertNotContains(pagina, 'Ateliê')
+        self.assertContains(pagina, 'Nenhum empreendimento inscrito nas suas trilhas.')
+        self.assertEqual(
+            self.client.get(reverse('empreendimentos:perfil', args=[a.pk])).status_code, 403,
+        )
+
+    def test_a08_painel_nega_is_empreendedor_e_admin(self):
+        """A-08 (3.5): a IS, a conta de um empreendimento e o admin recebem 403."""
+        a = self.empreendimento('A')
+        admin_user = criar_usuario('admin@ufsm.br', Usuario.Papel.ADMIN)
+        for usuario in (self.is_user, a.representante, admin_user):
+            with self.subTest(usuario=usuario.email):
+                self.assertEqual(self.abrir(usuario).status_code, 403)
+
+    def test_a09_situacao_escrita_em_texto(self):
+        """A-09 (3.3.2, RNF-05): cada empreendimento tem a situação escrita."""
+        atencao, em_dia = self.empreendimento('A'), self.empreendimento('B')
+        self.atrasar(self.inscrever(atencao, self.trilha_x).execucoes.first())
+        self.inscrever(em_dia, self.trilha_x)
+        pagina = self.abrir().content.decode()
+        self.assertIn('>Atenção</span>', pagina)
+        self.assertIn('>Em dia</span>', pagina)
+        self.assertLess(pagina.index('>Atenção</span>'), pagina.index('>Em dia</span>'))
+
+    def test_filtros_pela_tela(self):
+        """3.4.2: os filtros por GET; trilha de outro professor é recusada pelo form."""
+        a, b = self.empreendimento('Alfa'), self.empreendimento('Bravo')
+        self.inscrever(a, self.trilha_x)
+        self.inscrever(b, self.outra_x)
+        pagina = self.abrir(trilha=self.outra_x.pk)
+        self.assertNotContains(pagina, 'Alfa')
+        self.assertContains(pagina, 'Bravo')
+        self.assertContains(pagina, 'Limpar filtros')
+        self.assertContains(self.abrir(situacao='atencao'), 'Nenhum resultado para os filtros.')
+        pagina = self.abrir(trilha=self.trilha_y.pk)
+        self.assertTrue(pagina.context['form'].has_error('trilha'))
+
+    def test_inicio_do_professor_leva_ao_painel(self):
+        """Decisão 7.2: o Início do professor é o painel, e "Painel" está no menu."""
+        self.client.force_login(self.prof_x)
+        self.assertRedirects(self.client.get(reverse('home')), reverse('trilhas:painel'))
+        self.assertContains(self.abrir(), f'href="{reverse("trilhas:painel")}"')
+
+    def test_j6_professor_acompanha_pelo_painel(self):
+        """J-6: X entra, cai no painel, vê A em Atenção, segue para a fila e para o perfil."""
+        a = self.empreendimento('A')
+        inscricao = self.inscrever(a, self.trilha_x)
+        um, dois = inscricao.execucoes.all()
+        regras_execucao.executar(um, a.representante, 'marcar')
+        self.atrasar(dois)
+        self.client.force_login(self.prof_x)
+        pagina = self.client.get(reverse('home'), follow=True)
+        self.assertEqual(pagina.request['PATH_INFO'], reverse('trilhas:painel'))
+        self.assertContains(pagina, 'Atenção')
+        fila = self.client.get(reverse('trilhas:fila_validacao'), {'inscricao': inscricao.pk})
+        self.assertEqual(fila.status_code, 200)
+        self.assertContains(fila, 'Um')
+        self.assertEqual(
+            self.client.get(reverse('empreendimentos:perfil', args=[a.pk])).status_code, 200,
+        )

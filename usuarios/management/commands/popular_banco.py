@@ -1,10 +1,13 @@
+from datetime import timedelta
+
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
 from empreendimentos.models import Contato, Empreendimento
-from trilhas.models import AtividadeTrilha, Trilha
+from trilhas import regras
+from trilhas.models import AtividadeTrilha, Execucao, Inscricao, Trilha
 from usuarios.models import Usuario
 
 
@@ -67,6 +70,14 @@ class Command(BaseCommand):
                 'is_staff': False,
                 'is_superuser': False,
             },
+            {
+                'email': 'rita.padaria@sgis.com',
+                'nome': 'Rita Lima (Padaria Pão da Terra)',
+                'papel': Usuario.Papel.EMPREENDEDOR,
+                'senha': 'emp123456',
+                'is_staff': False,
+                'is_superuser': False,
+            },
         ]
 
         usuarios = {}
@@ -110,6 +121,14 @@ class Command(BaseCommand):
                 'email_contato': 'contato@verdevivo.example',
                 'telefone_contato': '(55) 3220-0002',
                 'representante': usuarios['joao.horta@sgis.com'],
+            },
+            {
+                'nome': 'Padaria Pao da Terra',
+                'tipo': Empreendimento.Tipo.COLETIVO,
+                'descricao': '<div>Paes e bolos feitos com farinha de produtores da regiao.</div>',
+                'email_contato': 'contato@paodaterra.example',
+                'telefone_contato': '(55) 3220-0003',
+                'representante': usuarios['rita.padaria@sgis.com'],
             },
         ]
 
@@ -178,6 +197,26 @@ class Command(BaseCommand):
             ('Calcular o preco de um produto', '', 14),
         ])
         self.stdout.write(f'  [OK] Trilha personalizada: {trilha_prof.titulo} ({trilha_prof.get_status_display()})')
+
+        # 4. Painel do professor (F6): um empreendimento em Atenção, um Em dia e um Concluído
+        #    na trilha do professor Carlos.
+        exemplos_painel = (
+            ('Atelie Costura Solidaria', 'atencao'),
+            ('Horta Urbana Verde Vivo', 'em_dia'),
+            ('Padaria Pao da Terra', 'concluido'),
+        )
+        for nome_emp, situacao in exemplos_painel:
+            emp = Empreendimento.objects.get(nome=nome_emp)
+            if Inscricao.objects.filter(empreendimento=emp, trilha=trilha_prof).exists():
+                continue
+            inscricao = regras.inscrever(emp, trilha_prof, usuarios['is@sgis.com'])
+            if situacao == 'atencao':
+                inscricao.execucoes.filter(pk=inscricao.execucoes.first().pk).update(
+                    prazo=timezone.localdate() - timedelta(days=3),
+                )
+            elif situacao == 'concluido':
+                inscricao.execucoes.update(status=Execucao.Status.CONCLUIDA)
+            self.stdout.write(f'  [OK] Inscrição para o painel: {nome_emp} ({situacao})')
 
         self.stdout.write(self.style.SUCCESS('\nDados de mock populados com sucesso!'))
 

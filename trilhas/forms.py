@@ -5,6 +5,7 @@ from sgis.texto import TextoFormatadoField, texto_vazio
 
 from . import regras
 from .models import AtividadeTrilha, Inscricao, Trilha
+from .regras_painel import Situacao
 
 CLASSES_INPUT = (
     'w-full px-3.5 py-2.5 text-slate-800 bg-slate-50 border border-slate-300 '
@@ -218,6 +219,28 @@ class ComentarioExecucaoForm(forms.Form):
         if texto_vazio(texto):
             raise forms.ValidationError('Escreva o texto.', code='vazio')
         return texto
+
+
+class FiltroPainelForm(forms.Form):
+    """PRO-02 (spec 3.4.2; plano 3): os filtros do painel do professor, por GET."""
+
+    situacao = forms.ChoiceField(
+        label='Situação', required=False,
+        widget=forms.Select(attrs={'class': CLASSES_INPUT}),
+    )
+    trilha = forms.ModelChoiceField(
+        label='Trilha', required=False, queryset=Trilha.objects.none(), empty_label='Todas',
+        widget=forms.Select(attrs={'class': CLASSES_INPUT}),
+    )
+    desativados = forms.BooleanField(label='Mostrar desativados', required=False)
+
+    def __init__(self, *args, professor, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['situacao'].choices = [('', 'Todas'), *Situacao.choices]
+        # Só as trilhas do professor (3.4.2); outra trilha no endereço é recusada pelo form.
+        self.fields['trilha'].queryset = (
+            Trilha.objects.filter(usuario_criador=professor, etapa='').order_by('titulo')
+        )
 
 
 class FiltroAtividadesForm(forms.Form):

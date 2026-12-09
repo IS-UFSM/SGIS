@@ -127,7 +127,7 @@ class CriarUsuarioEmailTests(TestCase):
         })
         self.assertRedirects(resposta, URL_TROCAR_SENHA)
         resposta = self.client.get(reverse('home'))
-        self.assertRedirects(resposta, reverse('trilhas:minhas'), fetch_redirect_response=False)
+        self.assertRedirects(resposta, reverse('trilhas:painel'), fetch_redirect_response=False)
 
 
 class CriarUsuarioSenhaTests(TestCase):

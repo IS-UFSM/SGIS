@@ -56,7 +56,7 @@ def logout_view(request):
 def home_view(request):
     """Página inicial após o login."""
     destinos = {
-        Usuario.Papel.PROFESSOR: 'trilhas:minhas',
+        Usuario.Papel.PROFESSOR: 'trilhas:painel',  # F6, decisão 7.2
         Usuario.Papel.EMPREENDEDOR: 'trilhas:inscritas',
         Usuario.Papel.ADMIN: 'admin:usuarios_usuario_changelist',
     }
